@@ -50,3 +50,12 @@ export function fmtClock(jd: number, offsetHours = 0): string {
   const c = jdToCal(jd, offsetHours)
   return `${p2(c.hour)}:${p2(c.minute)}`
 }
+/**
+ * Julian Day (UT) of a calendar date and clock time. Year is ASTRONOMICAL (1 BCE = 0, 2 BCE = -1 ...).
+ * `offsetHours` = how far the clock is ahead of UT (use longitude / 15 for local mean time).
+ * Calendar: Julian before 15 Oct 1582, Gregorian after (the historians' rule); pass `forceJulian` to override.
+ */
+export function calDateToJd(astroYear: number, month: number, day: number, hour: number, minute: number, offsetHours = 0, forceJulian: boolean | null = null): number {
+  const julian = forceJulian ?? (astroYear < 1582 || (astroYear === 1582 && (month < 10 || (month === 10 && day < 15))))
+  return calToJd(astroYear, month, day, julian) + (hour + minute / 60 - offsetHours) / 24
+}

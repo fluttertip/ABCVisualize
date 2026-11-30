@@ -81,3 +81,17 @@ export function siderealAt(jd: number): Record<GrahaId, number> {
 export function moonSidAt(jd: number): number {
   return norm360(norm360(Astronomy.EclipticGeoMoon(toDate(jd)).lon) - lahiriAyanamsa(jd))
 }
+
+/** Uranus and Neptune (modern planets, display only: no dasha, strength or aspect rules use them) */
+export function outerAt(jd: number): { id: 'uranus' | 'neptune'; trop: number; sid: number; retro: boolean }[] {
+  const ay = lahiriAyanamsa(jd)
+  return (['uranus', 'neptune'] as const).map((id) => {
+    const body = id === 'uranus' ? Astronomy.Body.Uranus : Astronomy.Body.Neptune
+    const lon = (j: number) => norm360(Astronomy.Ecliptic(geoVec(body, toDate(j))).elon)
+    const t = lon(jd)
+    let d = lon(jd + 0.5) - lon(jd - 0.5)
+    if (d > 180) d -= 360
+    if (d < -180) d += 360
+    return { id, trop: t, sid: norm360(t - ay), retro: d < 0 }
+  })
+}

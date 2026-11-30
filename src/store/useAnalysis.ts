@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { ChartData } from '../lib/chart'
+import { GRAHAS, GrahaId } from '../lib/constants'
 import { OUTER_PLANETS, OuterPlanet, Pick, SEARCH_PLANETS, SearchItem, SearchPlanet, cleanPick, outerTropLon, pickOfLon } from '../lib/customChart'
 import { norm360 } from '../lib/math'
 import { SkyHit } from '../lib/skyMatch'
@@ -15,7 +16,8 @@ export interface SavedSky { id: string; savedAt: number; name: string; kind: Sky
 /** an optional second year range, so BCE and CE can each have their own custom range */
 export interface ExtraRange { on: boolean; fromYear: number; fromEra: Era; toYear: number; toEra: Era }
 /** the search can go this many years either side of year 0. Far from today the positions are only rough (see the warning in the search panel). */
-export const MAX_YEAR = 100000
+/** the planet tables (VSOP87) stop being a real sky long before this; beyond ~10,000 years results are mathematical only. Past ~190,000 years the library refuses to compute. */
+export const MAX_YEAR = 20000
 
 export interface Run {
   status: 'idle' | 'running' | 'done' | 'cancelled' | 'error'; frac: number; found: number; jd: number; truncated: boolean; message: string
@@ -29,7 +31,16 @@ const IDLE: Run = { status: 'idle', frac: 0, found: 0, jd: 0, truncated: false, 
 const P = (sign: number): Pick => ({ sign, nak: null, pada: null })
 const DEFAULT_PLANETS: Record<SearchPlanet, Pick> = { sun: P(4), moon: P(3), mars: P(0), mercury: P(4), jupiter: P(3), venus: P(5), saturn: P(6), rahu: P(1) }
 const DEFAULT_OUTER: Record<OuterPlanet, Pick> = { uranus: P(1), neptune: P(11) }
+const NONE_ON: Record<Slot, boolean> = { sun: false, moon: false, mars: false, mercury: false, jupiter: false, venus: false, saturn: false, rahu: false, lagna: true, uranus: false, neptune: false }
 const ALL_ON: Record<Slot, boolean> = { sun: true, moon: true, mars: true, mercury: true, jupiter: true, venus: true, saturn: true, rahu: true, lagna: true, uranus: false, neptune: false }
+
+/** Starting points from the traditional texts. Only what the text states is placed; everything else stays OFF, so the search is not forced to match guesses. */
+export const PRESETS: { id: string; name: string; note: string; lagna: Pick; planets: Partial<Record<SearchPlanet, Pick>>; tithi?: number; nak?: boolean }[] = [
+  { id: 'ram', name: 'Lord Ram', note: 'Valmiki Ramayana 1.18: Lagna Cancer with Moon (Punarvasu) and Jupiter in it; Sun Aries, Mars Capricorn, Saturn Libra, Venus Pisces (five exalted). Mercury and Rahu are not stated, so they are left out.',
+    lagna: P(3), planets: { sun: P(0), moon: P(3), mars: P(9), jupiter: P(3), venus: P(11), saturn: P(6) } },
+  { id: 'krishna', name: 'Lord Krishna', note: 'Traditional: Krishna Ashtami (tithi 23), Moon in Rohini, Lagna Taurus, Sun in Leo. Texts disagree about the other planets, so they are left out. Expect many matches: add planets you trust to narrow it.',
+    lagna: P(1), planets: { sun: P(4), moon: { sign: 1, nak: 3, pada: null } }, tithi: 23, nak: true },
+]
 
 interface Setup {
   lagna: Pick; planets: Record<SearchPlanet, Pick>; outer: Record<OuterPlanet, Pick>; use: Record<Slot, boolean>
@@ -47,6 +58,10 @@ interface Setup {
   keepHouses: boolean
   /** also compare nakshatra and pada (much stricter). Off = only the sign of each planet and the Lagna is compared. */
   matchNak: boolean
+  /** 'fixed' = the Lagna sign must match; 'any' = only the HOUSES of the planets count, whichever sign is really rising */
+  lagnaMode: 'fixed' | 'any'
+  /** optional lunar day to match, 1..30 (15 = Purnima, 30 = Amavasya) */
+  tithi: number | null
 }
 interface State extends Setup {
   hits: SkyHit[]; run: Run
@@ -61,6 +76,14 @@ interface State extends Setup {
   set: (p: Partial<Setup>) => void
   /** copy a real chart (positions, nakshatras, padas) into the builder. Uranus / Neptune are worked out for the same moment. */
   loadChart: (c: ChartData, withNak?: boolean) => void
+  /** drag & drop: put a planet in a house (its sign follows the Lagna) and use it in the search */
+  placeHouse: (slot: Slot, house: number) => void
+  /** take a planet off the board: it is ignored by the search */
+  unplace: (slot: Slot) => void
+  clearBoard: () => void
+  /** build a whole hypothetical chart: random, all planets exalted, or all debilitated */
+  fillChart: (kind: 'random' | 'best' | 'worst') => void
+  loadPreset: (id: string) => void
   reset: () => void
   setRun: (p: Partial<Run>) => void
   startRun: (r: Partial<Run>) => void
@@ -68,13 +91,13 @@ interface State extends Setup {
 }
 
 const SETUP_DEFAULT: Setup = {
-  lagna: P(0), planets: DEFAULT_PLANETS, outer: DEFAULT_OUTER, use: ALL_ON, showOuter: false, style: 'north',
+  lagna: P(0), planets: DEFAULT_PLANETS, outer: DEFAULT_OUTER, use: NONE_ON, showOuter: false, style: 'north',
   place: 'Kathmandu, Bagmati, Nepal', lat: 27.7172, lon: 85.324, ayShift: 0,
   mode: 'range', fromYear: 1, fromEra: 'CE', toYear: 2100, toEra: 'CE', maxMiss: 0,
   nearToday: true, nearYear: 2000, nearEra: 'CE', nearDir: 'both', nearCount: 3, nearSpan: 3000,
   extra: { on: false, fromYear: 3000, fromEra: 'BCE', toYear: 1, toEra: 'BCE' },
   savedSkies: [],
-  keepHouses: true, matchNak: false,
+  keepHouses: true, matchNak: false, lagnaMode: 'fixed', tithi: null,
 }
 
 /** Analysis lab settings. Separate store + storage key, so nothing in the saved birth charts is touched. */
@@ -113,20 +136,44 @@ export const useAnalysis = create<State>()(
         if (c.jd !== 0) OUTER_PLANETS.forEach((id) => { outer[id] = mk(norm360(outerTropLon(id, c.jd) - c.ayanamsa)) })
         return { lagna: mk(c.lagnaLon), planets, outer }
       }),
-      reset: () => set({ lagna: P(0), planets: DEFAULT_PLANETS, outer: DEFAULT_OUTER, use: ALL_ON }),
+      placeHouse: (slot, house) => set((s) => {
+        if (slot === 'lagna') return s
+        const sign = (s.lagna.sign + house - 1) % 12
+        const use = { ...s.use, [slot]: true }
+        if (slot === 'uranus' || slot === 'neptune') return { use, outer: { ...s.outer, [slot]: P(sign) } }
+        return { use, planets: { ...s.planets, [slot]: P(sign) } }
+      }),
+      unplace: (slot) => set((s) => ({ use: { ...s.use, [slot]: false } })),
+      fillChart: (kind) => set((s) => {
+        const planets = { ...s.planets }, rnd = () => Math.floor(Math.random() * 12)
+        SEARCH_PLANETS.forEach((id) => {
+          const g = GRAHAS[id === 'rahu' ? 'rahu' : (id as GrahaId)]
+          planets[id] = P(kind === 'random' ? rnd() : kind === 'best' ? g.exalted : g.debilitated)
+        })
+        return { planets, use: { ...NONE_ON, sun: true, moon: true, mars: true, mercury: true, jupiter: true, venus: true, saturn: true, rahu: true, lagna: true }, lagna: kind === 'random' ? P(rnd()) : s.lagna, lagnaMode: 'fixed', tithi: null }
+      }),
+      clearBoard: () => set((s) => ({ use: { ...NONE_ON, lagna: s.use.lagna }, tithi: null })),
+      loadPreset: (id) => set((s) => {
+        const pr = PRESETS.find((x) => x.id === id); if (!pr) return s
+        const planets = { ...s.planets }, use = { ...NONE_ON }
+        Object.entries(pr.planets).forEach(([k, v]) => { planets[k as SearchPlanet] = v; use[k as SearchPlanet] = true })
+        return { lagna: pr.lagna, planets, use, tithi: pr.tithi ?? null, lagnaMode: 'fixed', matchNak: pr.nak ?? false }
+      }),
+      reset: () => set({ lagna: P(0), planets: DEFAULT_PLANETS, outer: DEFAULT_OUTER, use: NONE_ON, tithi: null }),
       setRun: (p) => set((s) => ({ run: { ...s.run, ...p } })),
       startRun: (r) => set({ hits: [], run: { ...IDLE, ...r, status: 'running' } }),
       addHits: (h) => set((s) => (h.length ? { hits: [...s.hits, ...h] } : s)),
     }),
     {
       name: 'astro-analysis-v1',
-      version: 1,
+      version: 2,
+      migrate: (p) => p as never,
       // only the setup is kept between visits; results are recalculated on demand
       partialize: (s) => ({
         lagna: s.lagna, planets: s.planets, outer: s.outer, use: s.use, showOuter: s.showOuter, style: s.style, place: s.place, lat: s.lat, lon: s.lon, ayShift: s.ayShift,
         mode: s.mode, fromYear: s.fromYear, fromEra: s.fromEra, toYear: s.toYear, toEra: s.toEra, maxMiss: s.maxMiss,
         nearToday: s.nearToday, nearYear: s.nearYear, nearEra: s.nearEra, nearDir: s.nearDir, nearCount: s.nearCount, nearSpan: s.nearSpan,
-        extra: s.extra, savedSkies: s.savedSkies, keepHouses: s.keepHouses, matchNak: s.matchNak,
+        extra: s.extra, savedSkies: s.savedSkies, keepHouses: s.keepHouses, matchNak: s.matchNak, lagnaMode: s.lagnaMode, tithi: s.tithi,
       }),
       // settings saved by the first version of this page lack the newer fields: fill those from the defaults
       merge: (persisted, current) => {

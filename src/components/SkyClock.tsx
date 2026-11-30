@@ -14,7 +14,8 @@ const SPEEDS = [10, 30, 60, 120]   // minutes of sky time per tick
 export function SkyClock() {
   const jd = useAnalysis((s) => s.clockJd)
   const setClock = useAnalysis((s) => s.setClock)
-  const { lagna, planets, outer, use, showOuter, style, lat, lon, ayShift, matchNak } = useAnalysis()
+  const { lagna, planets, outer, use, showOuter, style, lat, lon, ayShift, matchNak, lagnaMode } = useAnalysis()
+  const anyL = lagnaMode === 'any'
   const eff = (p: Pick): Pick => (matchNak ? p : { sign: p.sign, nak: null, pada: null })
   const run = useAnalysis((s) => s.run)
   const [spin, setSpin] = useState(false), [speed, setSpeed] = useState(30)
@@ -40,10 +41,13 @@ export function SkyClock() {
   const step = (days: number) => setClock(jd + days)
   const off = pLon / 15
 
+  const rel = (p: Pick): Pick => ({ sign: (p.sign - lagna.sign + 12) % 12, nak: null, pada: null })
+  const hs = (lon: number) => ((Math.floor(lon / 30) - chart.lagnaIdx + 12) % 12)
+  const okP = (lon: number, p: Pick) => (anyL ? hs(lon) === rel(p).sign : matches(lon, eff(p)))
   const rows = [
-    ...SEARCH_PLANETS.filter((id) => use[id]).map((id) => ({ key: id as string, name: GRAHAS[id].name, ok: matches(chart.placements[id].lon, eff(planets[id])), now: RASHIS[chart.placements[id].rashiIdx].name, want: RASHIS[planets[id].sign].name })),
-    ...(showOuter ? OUTER_PLANETS.filter((id) => use[id]).map((id) => { const l = norm360(outerTropLon(id, jd) - chart.ayanamsa); return { key: id as string, name: OUTER_INFO[id].name, ok: matches(l, eff(outer[id])), now: RASHIS[Math.floor(l / 30)].name, want: RASHIS[outer[id].sign].name } }) : []),
-    ...(use.lagna ? [{ key: 'lagna', name: 'Lagna', ok: matches(chart.lagnaLon, eff(lagna)), now: RASHIS[chart.lagnaIdx].name, want: RASHIS[lagna.sign].name }] : []),
+    ...SEARCH_PLANETS.filter((id) => use[id]).map((id) => ({ key: id as string, name: GRAHAS[id].name, ok: okP(chart.placements[id].lon, planets[id]), now: RASHIS[chart.placements[id].rashiIdx].name, want: RASHIS[planets[id].sign].name })),
+    ...(showOuter ? OUTER_PLANETS.filter((id) => use[id]).map((id) => { const l = norm360(outerTropLon(id, jd) - chart.ayanamsa); return { key: id as string, name: OUTER_INFO[id].name, ok: okP(l, outer[id]), now: RASHIS[Math.floor(l / 30)].name, want: RASHIS[outer[id].sign].name } }) : []),
+    ...(use.lagna && !anyL ? [{ key: 'lagna', name: 'Lagna', ok: matches(chart.lagnaLon, eff(lagna)), now: RASHIS[chart.lagnaIdx].name, want: RASHIS[lagna.sign].name }] : []),
   ]
   const good = rows.filter((r) => r.ok).length
   const btn = (txt: string, d: number) => <button key={txt} type="button" className="btn !px-2.5 !py-1 font-mono" onClick={() => step(d)}>{txt}</button>

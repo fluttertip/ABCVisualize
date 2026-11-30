@@ -1,5 +1,5 @@
 import { CITIES, GRAHAS, GRAHA_ORDER, GrahaId, NAKSHATRAS, RASHIS } from './constants'
-import { computeEphemeris, computeJD } from './engine'
+import { computeEphemeris, computeJD, outerAt } from './engine'
 import { norm360 } from './math'
 
 export type Frame = 'sidereal' | 'tropical'
@@ -20,7 +20,10 @@ export interface Placement {
 export interface ChartData {
   jd: number; ayanamsa: number; frame: Frame; lagnaLon: number; lagnaIdx: number; lagnaDeg: number
   lagnaNak: NakInfo; moonSid: number; ut: number; audit: { T: number; gst: number; lst: number; epsDeg: number; yAsc: number; xAsc: number; lagnaTrop: number; lagnaSid: number }; placements: Record<GrahaId, Placement>; byHouse: GrahaId[][]
+  /** Uranus and Neptune: display only (absent on charts built by hand) */
+  outer?: OuterPlacement[]
 }
+export interface OuterPlacement { id: 'uranus' | 'neptune'; lon: number; rashiIdx: number; house: number; degInSign: number; retro: boolean; nak: NakInfo }
 
 export const rashiOf = (deg: number) => Math.floor(norm360(deg) / 30)
 export const houseOf = (rashiIdx: number, lagnaIdx: number) => ((rashiIdx - lagnaIdx + 12) % 12) + 1
@@ -83,7 +86,7 @@ export function computeChart(b: BirthInput, c: Omit<Controls, 'morphT'>, frame: 
     }
     byHouse[h].push(id)
   })
-  return { jd, ayanamsa: e.ayanamsa, frame, lagnaLon, lagnaIdx, lagnaDeg: norm360(lagnaLon) % 30, lagnaNak: nakshatraOf(e.lagna.sid), moonSid: e.bodies.moon.sid, ut, audit: { T: e.T, gst: e.gst, lst: e.lst, epsDeg: e.epsDeg, yAsc: e.yAsc, xAsc: e.xAsc, lagnaTrop: e.lagna.trop, lagnaSid: e.lagna.sid }, placements, byHouse }
+  return { jd, ayanamsa: e.ayanamsa, frame, lagnaLon, lagnaIdx, lagnaDeg: norm360(lagnaLon) % 30, lagnaNak: nakshatraOf(e.lagna.sid), moonSid: e.bodies.moon.sid, ut, audit: { T: e.T, gst: e.gst, lst: e.lst, epsDeg: e.epsDeg, yAsc: e.yAsc, xAsc: e.xAsc, lagnaTrop: e.lagna.trop, lagnaSid: e.lagna.sid }, placements, byHouse, outer: outerAt(jd).map((o) => { const lon = frame === 'sidereal' ? o.sid : o.trop, ri = rashiOf(lon); return { id: o.id, lon, rashiIdx: ri, house: houseOf(ri, lagnaIdx), degInSign: norm360(lon) % 30, retro: o.retro, nak: nakshatraOf(o.sid) } }) }
 }
 
 /** The exact birth instant in UTC milliseconds (date + time incl. seconds, minus the birth time-zone offset). */

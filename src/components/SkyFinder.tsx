@@ -5,6 +5,8 @@ import { OUTER_INFO, OUTER_PLANETS, Pick, SEARCH_PLANETS, SearchItem } from '../
 import { impossibles } from '../lib/feasibility'
 import { Place, searchPlaces } from '../lib/geocode'
 import { SearchReq, SkyHit } from '../lib/skyMatch'
+import { MatchChart, tithiName } from './MatchChart'
+import { trust } from '../lib/uncertainty'
 import type { WorkerIn, WorkerOut } from '../workers/skySearch.worker'
 import { Direction, Era, MAX_YEAR, Mode, Slot, useAnalysis } from '../store/useAnalysis'
 
@@ -29,7 +31,7 @@ function episodes(hits: SkyHit[]): Episode[] {
   return out
 }
 
-function PlaceBox() {
+export function PlaceBox() {
   const place = useAnalysis((s) => s.place), lat = useAnalysis((s) => s.lat), lon = useAnalysis((s) => s.lon), set = useAnalysis((s) => s.set)
   const [q, setQ] = useState(''), [items, setItems] = useState<Place[]>([]), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
   const [latT, setLatT] = useState(String(lat)), [lonT, setLonT] = useState(String(lon))
@@ -77,14 +79,17 @@ export function SkyFinder() {
   const [sortBy, setSortBy] = useState<'date' | 'match' | 'near'>('date')
   const [openAll, setOpenAll] = useState<Record<number, boolean>>({})
   const [shown, setShown] = useState(40)
+  const [exh, setExh] = useState(false)
+  const [viewJd, setViewJd] = useState<Record<number, boolean>>({})
   const [, tick] = useState(0)
 
   useEffect(() => () => { stopRef.current = true; worker.current?.terminate(); worker.current = null; if (useAnalysis.getState().run.status === 'running') useAnalysis.getState().setRun({ status: 'cancelled' }) }, [])
   useEffect(() => { if (run.status !== 'running') return; const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id) }, [run.status])
 
   const items = ([...SEARCH_PLANETS, ...(showOuter ? OUTER_PLANETS : [])] as SearchItem[]).filter((id) => use[id]) as Slot[]
-  if (use.lagna) items.push('lagna')
-   const N = items.length
+  if (use.lagna && st.lagnaMode === 'fixed') items.push('lagna')
+   const anyL = st.lagnaMode === 'any'
+  const N = items.length + (st.tithi ? 1 : 0)
   /** sign only, unless "also match nakshatra and pada" is ticked */
   const eff = (p: Pick): Pick => (st.matchNak ? p : { sign: p.sign, nak: null, pada: null })
   const maxMissOpt = Math.min(st.maxMiss, Math.max(0, N - 1))
@@ -96,7 +101,7 @@ export function SkyFinder() {
   const exFromY = toAstroYear(ex.fromYear, ex.fromEra), exToY = toAstroYear(ex.toYear, ex.toEra)
   const extraBad = ex.on && !(yrOk(ex.fromYear) && yrOk(ex.toYear) && exFromY <= exToY)
   const nearBad = !st.nearToday && !yrOk(st.nearYear)
-  const placeBad = use.lagna && !(Math.abs(st.lat) <= 90 && Math.abs(st.lon) <= 180)
+  const placeBad = (anyL || use.lagna) && !(Math.abs(st.lat) <= 90 && Math.abs(st.lon) <= 180)
   const centerY = st.nearToday ? new Date().getUTCFullYear() : toAstroYear(st.nearYear, st.nearEra)
   const reach = mode === 'range' ? Math.max(Math.abs(fromY), Math.abs(toY)) : Math.max(Math.abs(centerY - (st.nearDir === 'future' ? 0 : st.nearSpan)), Math.abs(centerY + (st.nearDir === 'past' ? 0 : st.nearSpan)))
   const far = reach > 3000, veryFar = reach > 6000, extreme = reach > 20000
@@ -105,9 +110,10 @@ export function SkyFinder() {
   const runChunks = async (chunks: { from: number; to: number }[], o: { append: boolean; stopAfter?: number; meta: Partial<ReturnType<typeof useAnalysis.getState>['run']> }) => {
     worker.current?.terminate()
     const pk: SearchReq['picks'] = {}
-    SEARCH_PLANETS.forEach((id) => { if (use[id]) pk[id] = eff(planets[id]) })
-    if (showOuter) OUTER_PLANETS.forEach((id) => { if (use[id]) pk[id] = eff(outer[id]) })
-    const base = { picks: pk, lagna: use.lagna ? eff(lagna) : null, lat: st.lat, lon: st.lon, ayanamsaShift: st.ayShift, maxMiss: maxMissOpt, maxResults: 400 }
+    const eff2 = (p: Pick): Pick => (anyL ? { sign: (p.sign - lagna.sign + 12) % 12, nak: null, pada: null } : eff(p))   // houses-only: sign = house - 1
+    SEARCH_PLANETS.forEach((id) => { if (use[id]) pk[id] = eff2(planets[id]) })
+    if (showOuter) OUTER_PLANETS.forEach((id) => { if (use[id]) pk[id] = eff2(outer[id]) })
+    const base = { picks: pk, lagna: use.lagna && !anyL ? eff(lagna) : null, anyLagna: anyL, tithi: st.tithi, lat: st.lat, lon: st.lon, ayanamsaShift: st.ayShift, maxMiss: maxMissOpt, maxResults: 20000, exhaustive: exh }
     const A = useAnalysis.getState()
     if (o.append) A.setRun({ status: 'running', message: '', truncated: false, frac: 0 })
     else A.startRun({ lat: st.lat, lon: st.lon, shift: st.ayShift, total: N, maxMiss: maxMissOpt, lo: 1e12, hi: -1e12, ...o.meta })
@@ -214,13 +220,28 @@ export function SkyFinder() {
             <div className="mb-1.5 text-[13px] font-semibold text-white">What must match</div>
             {N === 0 ? <div className="text-[12px] text-rose-400">Tick at least one item (“Match in search”) in Part 1.</div> : (
               <div className="flex flex-wrap gap-1.5">
+                {anyL && <span className="rounded-full border border-amber-400/40 px-2 py-0.5 text-[11.5px] text-amber-200">Lagna · any sign (houses only)</span>}
+                {st.tithi ? <span className="rounded-full border border-white/15 px-2 py-0.5 text-[11.5px] text-slate-200">Tithi · {tithiName(st.tithi)}</span> : null}
                 {items.map((k) => {
                   const p = eff(k === 'lagna' ? lagna : k === 'uranus' || k === 'neptune' ? outer[k] : planets[k])
-                  return <span key={k} className="rounded-full border border-white/15 px-2 py-0.5 text-[11.5px] text-slate-200">{label(k)} · {RASHIS[p.sign].name}{p.nak !== null ? ` · ${p.pada ? `pada ${p.pada}` : 'nak.'}` : ''}</span>
+                  return <span key={k} className="rounded-full border border-white/15 px-2 py-0.5 text-[11.5px] text-slate-200">{label(k)} · {anyL && k !== 'lagna' ? `House ${((p.sign - lagna.sign + 12) % 12) + 1}` : RASHIS[p.sign].name}{p.nak !== null ? ` · ${p.pada ? `pada ${p.pada}` : 'nak.'}` : ''}</span>
                 })}
               </div>
             )}
                         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={st.matchNak} onChange={(e) => st.set({ matchNak: e.target.checked })} className="accent-cyan-400" />Also match nakshatra and pada <span className="text-slate-500">(much stricter; leave off to match signs only)</span></label>
+            <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div><label className="label">Lagna (rising sign)</label>
+                <select className="input" value={st.lagnaMode} onChange={(e) => st.set({ lagnaMode: e.target.value as 'fixed' | 'any' })}>
+                  <option value="fixed">Must be the Lagna sign set in Part 1</option>
+                  <option value="any">Any sign: only the houses of the planets count</option>
+                </select></div>
+              <div><label className="label">Tithi (lunar day), optional</label>
+                <select className="input" value={st.tithi ?? ''} onChange={(e) => st.set({ tithi: e.target.value === '' ? null : Number(e.target.value) })}>
+                  <option value="">Ignore the tithi</option>
+                  {Array.from({ length: 30 }, (_, i) => <option key={i} value={i + 1}>{i + 1} · {tithiName(i + 1)}</option>)}
+                </select></div>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">“Any sign” keeps the same arrangement of houses (for example Moon and Jupiter together in the 1st, Saturn in the 7th) but accepts whichever sign is really rising, so it finds far more moments. A tithi (for example Krishna Ashtami = 23) is a strong filter because it fixes the Sun-Moon angle. Nakshatra is not compared in the houses-only style.</p>
             <p className="mt-1 text-[11px] text-slate-500">Change these in Part 1 above. Untick “Match in search” for anything you do not care about. Uranus and Neptune can be added there too; they make the search sharper and faster, because they move so slowly.</p>
             {problems.map((t) => <div key={t} className="mt-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-2.5 py-1.5 text-[12px] text-amber-200">⚠ {t}</div>)}
           </div>
@@ -254,8 +275,9 @@ export function SkyFinder() {
                   {chip('Next 10,000 years', () => quick(thisYear, thisYear + 10000))}
                   {chip('Past 10,000 years', () => quick(thisYear - 10000, thisYear))}
                   {chip('All BCE (12,000 BCE to 1 BCE)', () => quick(-11999, 0))}
-                  {chip('Next 50,000 years', () => quick(thisYear, thisYear + 50000))}
-                  {chip('Next 100,000 years', () => quick(thisYear, MAX_YEAR))}
+                  {chip('Past 20,000 years', () => quick(-MAX_YEAR + 1, thisYear))}
+                  {chip('Next 20,000 years', () => quick(thisYear, MAX_YEAR))}
+                  {chip('Everything (20,000 BCE to 20,000 CE)', () => quick(-MAX_YEAR + 1, MAX_YEAR))}
                   {chip('All CE (1 to 2100)', () => quick(1, 2100))}
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={ex.on} onChange={(e) => setEx({ on: e.target.checked })} className="accent-cyan-400" />Also search a second range (for example one BCE range and one CE range)</label>
@@ -265,6 +287,8 @@ export function SkyFinder() {
                     <div><label className="label">Second range: to</label>{exField('toYear', 'toEra')}</div>
                   </div>
                 )}
+                {!rangeBad && (Math.abs(fromY) > 10000 || Math.abs(toY) > 10000) && <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 px-2.5 py-1.5 text-[12px] text-amber-200">More than 10,000 years from today the planet tables are only a model: a match there is a true match of the mathematics, not a trustworthy picture of the real sky.</div>}
+                <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-300"><input type="checkbox" checked={exh} onChange={(e) => setExh(e.target.checked)} className="accent-cyan-400" />Examine every single day (never jump ahead; slower, gives the same answers)</label>
                 {extraBad && <div className="text-[12px] text-rose-400">Second range: whole years from 1 to {MAX_YEAR.toLocaleString()}, and “from” must not be after “to”.</div>}
                 {rangeBad ? <div className="text-[12px] text-rose-400">Enter whole years from 1 to {MAX_YEAR.toLocaleString()}. “From” must not be after “To”.</div>
                   : <div className="text-[11px] text-slate-500">{rangeYears.toLocaleString()} years: {fmtYear(fromY)} to {fmtYear(toY)}. Exact searches usually take a few seconds even for thousands of years; fewer items or allowed mismatches take longer. You can stop at any time.</div>}
@@ -280,7 +304,7 @@ export function SkyFinder() {
                   <div><label className="label">Stop after</label>
                     <select className="input" value={st.nearCount} onChange={(e) => st.set({ nearCount: Number(e.target.value) })}>{[1, 3, 5, 10].map((n) => <option key={n} value={n}>{n} time{n > 1 ? 's' : ''} found</option>)}</select></div>
                   <div><label className="label">Look up to</label>
-                    <select className="input" value={st.nearSpan} onChange={(e) => st.set({ nearSpan: Number(e.target.value) })}>{[1000, 3000, 6000, 12000, 30000, 100000].map((n) => <option key={n} value={n}>{n.toLocaleString()} years {st.nearDir === 'both' ? 'each way' : st.nearDir === 'future' ? 'ahead' : 'back'}</option>)}</select></div>
+                    <select className="input" value={st.nearSpan} onChange={(e) => st.set({ nearSpan: Number(e.target.value) })}>{[1000, 3000, 6000, 12000, 20000].map((n) => <option key={n} value={n}>{n.toLocaleString()} years {st.nearDir === 'both' ? 'each way' : st.nearDir === 'future' ? 'ahead' : 'back'}</option>)}</select></div>
                 </div>
                 {nearBad && <div className="text-[12px] text-rose-400">Enter a whole year from 1 to {MAX_YEAR.toLocaleString()}.</div>}
                 <div className="text-[11px] text-slate-500">The search works outward in {CHUNK_YEARS}-year steps and stops as soon as enough matches are found. If it finds none, press “scan later / earlier years” under the results to keep going.</div>
@@ -338,7 +362,7 @@ export function SkyFinder() {
             {eps.length > 1 && <div className="seg"><button data-on={sortBy === 'date'} onClick={() => setSortBy('date')}>By date</button><button data-on={sortBy === 'match'} onClick={() => setSortBy('match')}>Best match first</button>{run.mode === 'near' && <button data-on={sortBy === 'near'} onClick={() => setSortBy('near')}>Nearest to the date</button>}</div>}
           </div>
           {run.status === 'error' && <div className="text-[12px] text-rose-400">{run.message}</div>}
-          {run.truncated && <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-2.5 py-1.5 text-[12px] text-amber-200">Stopped after 400 matching windows. Narrow the years, or tick more items, to see the rest.</div>}
+          {run.truncated && <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-2.5 py-1.5 text-[12px] text-amber-200">Stopped after 20,000 matching windows. Narrow the years, or place more planets, to see the rest.</div>}
           {run.status === 'cancelled' && <div className="mb-2 text-[12px] text-slate-400">Stopped. The list covers only the years scanned so far.</div>}
           {run.status === 'done' && eps.length === 0 && (
             <div className="rounded-xl border border-white/10 p-4 text-[13px] text-slate-300">
@@ -357,12 +381,17 @@ export function SkyFinder() {
                   </div>
                   <div className="mt-2 divide-y divide-white/5">
                     {rows.map((h) => (
-                      <div key={h.startJd} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
+                      <div key={h.startJd} className="py-1.5"><div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <div className="min-w-0 text-[12px]">
-                          <span className="font-mono text-slate-100">{fmtCal(h.startJd, off, false)} → {fmtClock(h.endJd, off)}</span> <span className="text-slate-500">local mean time</span>
+                          <span className="font-mono text-slate-100">{fmtCal(h.startJd, off, false)} → {fmtClock(h.endJd, off)}</span> <span className="text-slate-500">local mean time</span>{trust(h.bestJd).years > 300 && <span className={`ml-2 text-[11px] ${trust(h.bestJd).tier === 'unreliable' ? 'text-rose-300' : 'text-amber-200/90'}`}>{trust(h.bestJd).short}</span>}
                           <div className="font-mono text-[11px] text-slate-500">UT {fmtClock(h.startJd)} → {fmtClock(h.endJd)}{h.misses > 0 ? <span className="ml-2 font-sans text-amber-200/90">off: {h.missed.map(label).join(', ')}</span> : null}</div>
                         </div>
-                        <button type="button" className="btn !py-1" onClick={() => analyse(h.bestJd)}>Look at this sky</button>
+                        <div className="flex gap-1.5">
+                          <button type="button" className="btn !py-1" onClick={() => setViewJd((v) => ({ ...v, [h.startJd]: !v[h.startJd] }))}>{viewJd[h.startJd] ? 'Hide chart' : 'View chart'}</button>
+                          <button type="button" className="btn !py-1" onClick={() => analyse(h.bestJd)}>Time-travel here</button>
+                        </div>
+                        </div>
+                        {viewJd[h.startJd] && <MatchChart jd={h.bestJd} lat={run.lat} lon={run.lon} shift={run.shift} style={st.style} />}
                       </div>
                     ))}
                   </div>

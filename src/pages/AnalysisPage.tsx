@@ -1,3 +1,5 @@
+import { ChancePanel } from '../components/ChancePanel'
+import { AncientChart } from '../components/AncientChart'
 import { SavedSkies } from '../components/SavedSkies'
 import { SkyBuilder } from '../components/SkyBuilder'
 import { SkyClock } from '../components/SkyClock'
@@ -12,11 +14,14 @@ export function AnalysisPage() {
         <button type="button" className="btn" onClick={() => go('builder')}>1 · Build any sky</button>
         <button type="button" className="btn" onClick={() => go('finder')}>2 · Find when it happens</button>
         <button type="button" className="btn" onClick={() => go('clock')}>3 · Move through time</button>
+        <button type="button" className="btn" onClick={() => go('ancient')}>4 · Chart for any date</button>
       </div>
       <SavedSkies onFind={() => setTimeout(() => go('finder'), 50)} />
       <SkyBuilder />
       <SkyFinder />
+      <ChancePanel />
       <SkyClock />
+      <AncientChart />
     </main>
   )
 }

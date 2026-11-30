@@ -3,12 +3,13 @@ import { useShallow } from 'zustand/react/shallow'
 import { ArrowBar, LoopNotes } from './ArrowBar'
 import { DetailPanel } from './DetailPanel'
 import { KundaliChart } from './KundaliChart'
+import { PlanetBoard } from './PlanetBoard'
 import { ArrowToggles, NO_ARROWS } from '../lib/arrows'
 import { aspectTargets, computeChart, birthMinute, houseOf, nakshatraOf, rashiOf } from '../lib/chart'
 import { GRAHAS, GRAHA_ORDER, GrahaId, NAKSHATRAS, RASHIS } from '../lib/constants'
 import { OUTER_INFO, OUTER_PLANETS, OuterPlanet, SEARCH_PLANETS, SearchPlanet, chartAtJd, chartFromPicks, naksInSign, padasInSign, pickLon } from '../lib/customChart'
 import { fmtDMS } from '../lib/math'
-import { Slot, useAnalysis } from '../store/useAnalysis'
+import { PRESETS, Slot, useAnalysis } from '../store/useAnalysis'
 import { useChart } from '../store/useChart'
 
 const dig = (id: GrahaId, sign: number) => (sign === GRAHAS[id].exalted ? '↑' : sign === GRAHAS[id].debilitated ? '↓' : GRAHAS[id].own.includes(sign) ? '★' : '')
@@ -84,7 +85,13 @@ export function SkyBuilder() {
   const savedCharts = useChart((s) => s.saved)
   const keepHouses = useAnalysis((s) => s.keepHouses)
   const [arrows, setArrows] = useState<ArrowToggles>({ ...NO_ARROWS })
+  const use = useAnalysis((s) => s.use)
+  const loadPreset = useAnalysis((s) => s.loadPreset)
+  const fillChart = useAnalysis((s) => s.fillChart)
   const chart = useMemo(() => chartFromPicks(lagna, planets), [lagna, planets])
+  const isOn = (id: GrahaId) => (id === 'ketu' ? use.rahu : use[id as SearchPlanet])
+  // only the planets you placed are drawn: the others are not part of the search
+  const shown = useMemo(() => ({ ...chart, byHouse: chart.byHouse.map((l) => l.filter(isOn)) }), [chart, use])
   const chosen = (slot: Slot) => (slot === 'lagna' ? lagna : planets[slot as SearchPlanet])
   // Uranus / Neptune: placed in the same houses, shown on the chart as italic extras, never used in arrows, aspects or lordship
   const outerRows = useMemo(() => OUTER_PLANETS.map((id) => {
@@ -130,15 +137,26 @@ export function SkyBuilder() {
         </label>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+        <span className="text-slate-400">Start from a tradition:</span>
+        {PRESETS.map((p) => <button key={p.id} type="button" className="btn" title={p.note} onClick={() => loadPreset(p.id)}>{p.name}</button>)}
+        <span className="text-slate-500">(partial: only what the text states)</span>
+        <span className="ml-2 text-slate-400">Whole hypothetical chart:</span>
+        <button type="button" className="btn" onClick={() => fillChart('random')}>Random</button>
+        <button type="button" className="btn" onClick={() => fillChart('best')}>All exalted (best)</button>
+        <button type="button" className="btn" onClick={() => fillChart('worst')}>All debilitated (worst)</button>
+      </div>
+      <div className="mb-6"><PlanetBoard /></div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,430px)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-2">
+        <details className="min-w-0 space-y-2 self-start">
+          <summary className="cursor-pointer text-[13px] font-semibold text-white">Fine-tune: exact sign, nakshatra, pada (optional)</summary>
           <PickRow slot="lagna" />
           {SEARCH_PLANETS.map((id) => <PickRow key={id} slot={id} />)}
           {showOuter && OUTER_PLANETS.map((id) => <PickRow key={id} slot={id} />)}
           <div className="rounded-xl border border-dashed border-white/10 p-2.5 text-[12px] text-slate-400">
             <b style={{ color: GRAHAS.ketu.color }}>☋ Ketu</b> is always exactly opposite Rahu, so it follows Rahu automatically: {RASHIS[(planets.rahu.sign + 6) % 12].name}, house {((planets.rahu.sign + 6 - lagna.sign + 12) % 12) + 1}.
           </div>
-        </div>
+        </details>
 
         <div className="min-w-0 lg:sticky lg:top-3 lg:self-start">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -147,7 +165,7 @@ export function SkyBuilder() {
           </div>
           <div className="mb-1.5 flex justify-center"><ArrowBar value={arrows} onChange={setArrows} /></div>
           <div className="mx-auto aspect-square w-full max-w-[640px]">
-            <KundaliChart chart={chart} style={style} focusH={focusH} focusG={focusG} toggles={arrows} reveal={false} onPick={pickHG} extras={extras} hideDeg />
+            <KundaliChart chart={shown} style={style} focusH={focusH} focusG={focusG} toggles={arrows} reveal={false} onPick={pickHG} extras={extras} hideDeg />
           </div>
           <div className="mt-1 text-center text-[11px] text-mute">Click a house or planet to draw its links. No degrees are used here: only the sign (and so the house) of each planet matters.</div>
           <LoopNotes value={arrows} chart={chart} />
@@ -164,7 +182,7 @@ export function SkyBuilder() {
               <tbody>
                 <tr className="border-t border-white/10"><td className="px-2.5 py-1.5 font-semibold text-amber-300">Lagna</td><td className="px-2">{RASHIS[chart.lagnaIdx].name}</td><td className="px-2">1</td>
                   <td className="px-2">{lagna.nak !== null ? `${NAKSHATRAS[lagna.nak].name}${lagna.pada ? ` · ${lagna.pada}` : ''}` : <span className="text-slate-500">—</span>}</td><td className="px-2">{lagna.nak !== null ? GRAHAS[NAKSHATRAS[lagna.nak].lord].name : ''}</td><td className="px-2" /></tr>
-                {GRAHA_ORDER.map((id) => {
+                {GRAHA_ORDER.filter(isOn).map((id) => {
                   const p = chart.placements[id], g = GRAHAS[id]
                   const src = id === 'ketu' ? { nak: planets.rahu.nak, pada: planets.rahu.pada } : chosen(id)
                   const nk = nakshatraOf(p.lon)
@@ -179,7 +197,7 @@ export function SkyBuilder() {
                     </tr>
                   )
                 })}
-                {showOuter && outerRows.map((o) => {
+                {showOuter && outerRows.filter((o) => use[o.id]).map((o) => {
                   const oi = OUTER_INFO[o.id]
                   return (
                     <tr key={o.id} className="border-t border-white/10">
@@ -199,7 +217,7 @@ export function SkyBuilder() {
         </div>
         <div className="min-w-0">
           <h3 className="mb-2 text-sm font-semibold text-white">House guide for this chart</h3>
-          <DetailPanel chart={chart} />
+          <DetailPanel chart={shown} />
         </div>
       </div>
     </section>

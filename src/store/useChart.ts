@@ -38,6 +38,8 @@ interface State {
   selectedHouse: number
   selectedGraha: GrahaId | null
   showNak: boolean
+  /** show Uranus and Neptune on the diamond (information only) */
+  showOuter: boolean
   showAyanamsa: boolean
   arrows: ArrowToggles
   /** arrows / lord links in the Section 4 divisional charts (separate from Section 2) */
@@ -95,6 +97,7 @@ export const useChart = create<State>()(
       selectedHouse: 1,
       selectedGraha: null,
       showNak: true,
+      showOuter: false,
       showAyanamsa: true,
       arrows: { ...NO_ARROWS },
       vargaArrows: { ...NO_ARROWS },
@@ -162,7 +165,7 @@ export const useChart = create<State>()(
         }
         return q
       },
-      partialize: (s) => ({ saved: s.saved, frame: s.frame, detailWidth: s.detailWidth, chartStyle: s.chartStyle, vargaCount: s.vargaCount, vargaSel: s.vargaSel, vargaArrows: s.vargaArrows, draft: s.draft, detailTab: s.detailTab }),
+      partialize: (s) => ({ saved: s.saved, frame: s.frame, detailWidth: s.detailWidth, chartStyle: s.chartStyle, vargaCount: s.vargaCount, vargaSel: s.vargaSel, vargaArrows: s.vargaArrows, draft: s.draft, detailTab: s.detailTab, showOuter: s.showOuter }),
     },
   ),
 )

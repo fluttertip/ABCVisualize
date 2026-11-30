@@ -1,4 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { OUTER_INFO } from '../lib/customChart'
+import { fmtDMS } from '../lib/math'
+import { RASHIS } from '../lib/constants'
 import { PlanetReadout } from '../components/PlanetReadout'
 import { BirthForm } from '../components/BirthForm'
 import { ControlsBar } from '../components/ControlsBar'
@@ -228,6 +231,7 @@ export function ChartPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-400"><input type="checkbox" checked={s.showNak} onChange={(e) => s.set({ showNak: e.target.checked })} className="accent-cyan-400" />27 Nakshatras</label>
                   <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-400"><input type="checkbox" checked={s.showAyanamsa} onChange={(e) => s.set({ showAyanamsa: e.target.checked })} className="accent-amber-400" />Ayanamsa arc</label>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-400" title="Modern planets, shown for information only: dasha, strength and aspects do not use them"><input type="checkbox" checked={s.showOuter} onChange={(e) => s.set({ showOuter: e.target.checked })} className="accent-violet-400" />Uranus &amp; Neptune{s.showOuter && chart?.outer ? <span className="text-slate-500"> · {chart.outer.map((o) => `${OUTER_INFO[o.id].short} ${RASHIS[o.rashiIdx].en} H${o.house}`).join(' · ')}</span> : null}</label>
                   {s.generated && <button type="button" className="text-[12px] text-mute underline-offset-2 hover:text-white hover:underline" onClick={() => s.set({ showSky: false })}>Hide</button>}
                 </div>
               </div>
@@ -268,7 +272,8 @@ export function ChartPage() {
                       showNak={s.showNak} showAyanamsa={s.showAyanamsa} maxSize={chartBudget} onPick={(h, g) => s.select(h, g)} />
                   </div>
                   <div className="absolute inset-0 transition-opacity duration-300" style={{ opacity: s.controls.morphT < 0.999 ? 0 : 1, pointerEvents: s.controls.morphT < 0.999 ? 'none' : 'auto' }}>
-                    <KundaliChart chart={chart} style={s.chartStyle} focusH={s.selectedHouse} focusG={s.selectedGraha} toggles={T} reveal={phase === 'reveal'} onPick={pickHG} />
+                    <KundaliChart chart={chart} style={s.chartStyle} focusH={s.selectedHouse} focusG={s.selectedGraha} toggles={T} reveal={phase === 'reveal'} onPick={pickHG}
+                      extras={s.showOuter ? chart.outer?.map((o) => ({ id: o.id, label: `${OUTER_INFO[o.id].short}${o.retro ? '(R)' : ''}`, color: OUTER_INFO[o.id].color, house: o.house, deg: fmtDMS(o.degInSign) })) : undefined} />
                   </div>
                 </div>
               </div>
