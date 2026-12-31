@@ -7,6 +7,8 @@ import { match } from '../bphs/engine'
 import { factsOf } from '../bphs/facts'
 import { CH35, NabhasaGroup } from '../bphs/rules/ch35'
 import { SEVEN, natureOf } from '../bphs/shared'
+import { kalavelaPart } from '../bphs/calc/basics'
+import { MOOLATRIKONA } from '../bphs/rules/ch3'
 
 /**
  * Classical additions from BPHS Vol. 1, written as rules in our own words.
@@ -19,7 +21,7 @@ const KENDRA = [1, 4, 7, 10]
 const nm = (id: GrahaId) => GRAHAS[id].name
 const ordN = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 const nth = (from: number, n: number) => ((from - 1 + n - 1) % 12) + 1          // n-th house counting `from` as 1st
-const isBen = (id: GrahaId) => natureOf(id) === 'benefic'
+const isBen = (c: ChartData, id: GrahaId) => natureOf(c, id) === 'benefic'
 
 /* ------------------------------------------------------------------ Ch.3  5-fold relationship */
 export type Rel = 'Great friend' | 'Friend' | 'Neutral' | 'Enemy' | 'Great enemy'
@@ -45,25 +47,31 @@ export interface Upa { name: string; lon: number; note: string }
 export function sunUpagrahas(chart: ChartData): Upa[] {
   const s = chart.placements.sun.lon
   const dhuma = norm360(s + 133 + 20 / 60), vyati = norm360(360 - dhuma), pari = norm360(vyati + 180), indra = norm360(360 - pari), upaketu = norm360(indra + 16 + 40 / 60)
+  // v61-64: all five are called malefic and inauspicious. The verses give no separate meanings.
   return [
-    { name: 'Dhuma', lon: dhuma, note: 'Sun + 133°20′. Smoke: burns up what it touches; a mild malefic.' },
-    { name: 'Vyatipata', lon: vyati, note: '360° − Dhuma. Calamity: sudden setbacks when strongly placed.' },
-    { name: 'Paridhi', lon: pari, note: 'Vyatipata + 180°. The halo: obstruction, boundaries.' },
-    { name: 'Indrachapa', lon: indra, note: '360° − Paridhi. The rainbow: shaky, showy results.' },
-    { name: 'Upaketu', lon: upaketu, note: 'Indrachapa + 16°40′ (= Sun − 30°). Banner: a flag-like minor Ketu.' },
+    { name: 'Dhuma', lon: dhuma, note: 'Sun + 133°20′ (v61-64). Inauspicious.' },
+    { name: 'Vyatipata', lon: vyati, note: '360° − Dhuma. Inauspicious.' },
+    { name: 'Parivesha (Paridhi)', lon: pari, note: 'Vyatipata + 180°. Very inauspicious.' },
+    { name: 'Indrachapa', lon: indra, note: '360° − Parivesha. Inauspicious.' },
+    { name: 'Upaketu', lon: upaketu, note: 'Indrachapa + 16°40′ (= Sun − 30°). Malefic.' },
   ]
 }
 const msOf = (jd: number) => (jd - 2440587.5) * 86400000
-/** Gulika: the ascendant degree rising at the START of Saturn's portion of the day (or night). Some authorities use the middle or end of the portion. */
-export function gulika(chart: ChartData, birth: BirthInput, sb: ShadbalaResult): { lon: number; at: number; part: number } {
+/**
+ * v66-70: the five Kalavelas. Each point is the ascendant at the START of its planet's eighth of the day or night.
+ * The verse says this for Gulika; using the start for the other four is a choice (U-068).
+ */
+export interface Kalavela { name: string; lon: number; at: number; part: number }
+const KALAVELAS: [string, number][] = [['Kala', 0], ['Mrityu', 2], ['Ardha Prahara', 3], ['Yamaghantaka', 4], ['Gulika', 6]]
+function kalavela(chart: ChartData, birth: BirthInput, sb: ShadbalaResult, name: string, planet: number): Kalavela {
   const t = sb.times, rise = t.sunrise, set = t.sunset, dayLen = set - rise, nightLen = 86400000 - dayLen
-  const vi = WEEKDAY.indexOf(t.vara)
-  const startIdx = t.dayBirth ? vi : (vi + 4) % 7
-  const part = (6 - startIdx + 7) % 7                       // which 1/8th belongs to Saturn
+  const part = kalavelaPart(WEEKDAY.indexOf(t.vara), t.dayBirth, planet)
   const at = t.dayBirth ? rise + (part * dayLen) / 8 : set + (part * nightLen) / 8
   const c = computeChart(birth, { minuteOfDay: birthMinute(birth), dayOffset: 0, yearOffset: 0, hourOffset: 0, minuteOffset: (at - msOf(chart.jd)) / 60000 }, 'sidereal')
-  return { lon: c.lagnaLon, at, part: part + 1 }
+  return { name, lon: c.lagnaLon, at, part: part + 1 }
 }
+export const kalavelas = (chart: ChartData, birth: BirthInput, sb: ShadbalaResult): Kalavela[] => KALAVELAS.map(([n, p]) => kalavela(chart, birth, sb, n, p))
+export const gulika = (chart: ChartData, birth: BirthInput, sb: ShadbalaResult) => kalavela(chart, birth, sb, 'Gulika', 6)
 
 /* ------------------------------------------------------------------ Ch.5  special lagnas */
 export interface SpecialLagna { name: string; lon: number; note: string }
@@ -82,7 +90,6 @@ export function specialLagnas(chart: ChartData, sb: ShadbalaResult): SpecialLagn
 
 /* ------------------------------------------------------------------ Ch.45  avasthas */
 export interface Avastha { baladi: { name: string; text: string }; jagradadi: { name: string; text: string }; lajjitadi: { name: string; text: string }[] }
-const MT: Record<string, [number, number, number]> = { sun: [4, 0, 20], moon: [1, 3, 30], mars: [0, 0, 12], mercury: [5, 15, 20], jupiter: [8, 0, 10], venus: [6, 0, 15], saturn: [10, 0, 20] }
 export function avasthas(chart: ChartData): Record<string, Avastha> {
   const P = chart.placements, out: Record<string, Avastha> = {}
   const asp = (by: GrahaId, to: GrahaId) => by !== to && aspectTargets(by, P[by].house).some((a) => a.toHouse === P[to].house)
@@ -90,18 +97,18 @@ export function avasthas(chart: ChartData): Record<string, Avastha> {
     const p = P[id], odd = p.rashiIdx % 2 === 0, band = Math.min(4, Math.floor(p.degInSign / 6)), i = odd ? band : 4 - band
     const B = [['Bala (infant)', 'Gives results only in small measure, about a quarter.'], ['Kumara (youth)', 'Gives about half of its results.'], ['Yuva (adult)', 'At full strength: gives its results completely.'], ['Vriddha (old)', 'Weak and slow: results come late and thinly.'], ['Mrita (dead)', 'Almost no results of its own; it acts mostly through the planets it touches.']][i]
     const d = p.dignity.label
-    const J = d === 'Own sign' || d === 'Exalted' ? ['Jagrat (awake)', 'Gives full, direct results.'] : d === 'Enemy sign' || d === 'Debilitated' ? ['Sushupti (asleep)', 'Gives little, results are dormant.'] : ['Swapna (dreaming)', 'Gives half-formed results, mixed with illusion.']
+    const J = d === 'Own sign' || d === 'Exalted' || d === 'Moolatrikona' ? ['Jagrat (awake)', 'Gives full, direct results.'] : d === 'Enemy sign' || d === 'Debilitated' ? ['Sushupti (asleep)', 'Gives little, results are dormant.'] : ['Swapna (dreaming)', 'Gives half-formed results, mixed with illusion.']
     const together = GRAHA_ORDER.filter((g) => g !== id && P[g].house === p.house)
     const enemyNear = together.some((g) => GRAHAS[id].enemies.includes(g)) || GRAHA_ORDER.some((g) => asp(g, id) && GRAHAS[id].enemies.includes(g))
     const friendNear = together.some((g) => GRAHAS[id].friends.includes(g)) || asp('jupiter', id)
-    const mt = MT[id], inMT = p.rashiIdx === mt[0] && p.degInSign >= mt[1] && p.degInSign < mt[2]
+    const mt = MOOLATRIKONA[id]!, inMT = p.rashiIdx === mt[0] && p.degInSign >= mt[1] && p.degInSign < mt[2]
     const L: { name: string; text: string }[] = []
     if (p.house === 5 && together.some((g) => ['rahu', 'ketu', 'sun', 'saturn', 'mars'].includes(g))) L.push({ name: 'Lajjita (ashamed)', text: 'In the 5th with a harsh planet: loses confidence in its own matters (intellect, children, creativity).' })
     if (d === 'Exalted' || inMT) L.push({ name: 'Garvita (proud)', text: 'Exalted or in its root sign: confident, gives happiness and recognition.' })
     if (d === 'Enemy sign' || enemyNear || together.includes('saturn')) L.push({ name: 'Kshudhita (hungry)', text: 'In an enemy\'s grip: restless, wanting, gives sorrow or lack in its themes.' })
-    if (RASHIS[p.rashiIdx].element === 'Water' && GRAHA_ORDER.some((g) => asp(g, id) && !isBen(g)) && !GRAHA_ORDER.some((g) => asp(g, id) && isBen(g))) L.push({ name: 'Trushita (thirsty)', text: 'In a watery sign with only harsh aspects: craving, anxiety around its themes.' })
+    if (RASHIS[p.rashiIdx].element === 'Water' && GRAHA_ORDER.some((g) => asp(g, id) && !isBen(chart, g)) && !GRAHA_ORDER.some((g) => asp(g, id) && isBen(chart, g))) L.push({ name: 'Trushita (thirsty)', text: 'In a watery sign with only harsh aspects: craving, anxiety around its themes.' })
     if (d === 'Friendly sign' || friendNear) L.push({ name: 'Mudita (delighted)', text: 'With friends or in a friend\'s sign: cheerful, gives comforts and gains.' })
-    if (together.includes('sun') && GRAHA_ORDER.some((g) => asp(g, id) && !isBen(g))) L.push({ name: 'Kshobhita (agitated)', text: 'With the Sun and under harsh aspect: disturbed, results come through anxiety.' })
+    if (together.includes('sun') && GRAHA_ORDER.some((g) => asp(g, id) && !isBen(chart, g))) L.push({ name: 'Kshobhita (agitated)', text: 'With the Sun and under harsh aspect: disturbed, results come through anxiety.' })
     out[id] = { baladi: { name: B[0], text: B[1] }, jagradadi: { name: J[0], text: J[1] }, lajjitadi: L }
   })
   return out
@@ -141,7 +148,7 @@ export function argalaOn(chart: ChartData, h: number): Argala[] {
     const planets = at(n); if (!planets.length) return
     const obstructors = at(o)
     const stands = obstructors.length === 0 || planets.length > obstructors.length
-    const ben = planets.filter(isBen).length
+    const ben = planets.filter((g) => isBen(chart, g)).length
     out.push({ from: nth(h, n), label, planets, obstructors, stands, nature: ben === planets.length ? 'supportive' : ben === 0 ? 'harsh' : 'mixed' })
   })
   return out

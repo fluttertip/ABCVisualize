@@ -24,7 +24,8 @@ export interface HouseReading {
 }
 
 const KENDRA = [1, 4, 7, 10], DUS = [6, 8, 12], UPA = [3, 6, 10, 11]
-const MALEFIC: GrahaId[] = ['sun', 'mars', 'saturn', 'rahu', 'ketu']
+/** signs-of-strength labels; 'Moolatrikona' appears with the degree setting (U-063) */
+const DIGNIFIED = ['Exalted', 'Moolatrikona', 'Own sign']
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 const nm = (id: GrahaId) => GRAHAS[id].name
@@ -149,7 +150,6 @@ export function findYogas(chart: ChartData): Yoga[] {
   const aspects = (a: GrahaId, b: GrahaId) => aspectTargets(a, P[a].house).some((x) => x.toHouse === P[b].house)
   const moonR = P.moon.rashiIdx
   const fromMoon = (id: GrahaId) => (P[id].rashiIdx - moonR + 12) % 12
-  const waxing = norm360(P.moon.lon - P.sun.lon) < 180
   const out: Yoga[] = []
   const state = (ids: GrahaId[]) => {
     const bad: string[] = []
@@ -176,7 +176,7 @@ export function findYogas(chart: ChartData): Yoga[] {
   if (sameSign(chart, 'moon', 'mars')) push({ name: 'Chandra-Mangala', tone: 'mixed', planets: ['moon', 'mars'], houses: hs('moon', 'mars'), formed: `Moon and Mars share ${RASHIS[moonR].en} (H${P.moon.house}).`, meaning: 'Drive for wealth and initiative, with an emotional and sometimes impulsive streak. Strong earning instinct; temper is the cost.' })
   // Pancha Mahapurusha
   const MP: [GrahaId, string, string][] = [['mars', 'Ruchaka', 'Bold, commanding, a natural fighter or leader'], ['mercury', 'Bhadra', 'Intelligent, articulate and skilled in business or learning'], ['jupiter', 'Hamsa', 'Wise, respected and ethical; a guide or teacher'], ['venus', 'Malavya', 'Refined, comfortable and artistic, with a good married or social life'], ['saturn', 'Shasha', 'Disciplined, authoritative and persistent; rises through work and organisation']]
-  MP.forEach(([id, name, text]) => { const d = P[id].dignity.label; if ((d === 'Exalted' || d === 'Own sign') && KENDRA.includes(P[id].house)) push({ name: `${name} (Mahapurusha)`, tone: 'good', planets: [id], houses: hs(id), formed: `${nm(id)} is in ${d.toLowerCase()} in a kendra (H${P[id].house}).`, meaning: `${text}. One of the five great-person yogas.` }) })
+  MP.forEach(([id, name, text]) => { const d = P[id].dignity.label; if (DIGNIFIED.includes(d) && KENDRA.includes(P[id].house)) push({ name: `${name} (Mahapurusha)`, tone: 'good', planets: [id], houses: hs(id), formed: `${nm(id)} is in ${d.toLowerCase()} in a kendra (H${P[id].house}).`, meaning: `${text}. One of the five great-person yogas.` }) })
   // Yogakaraka
   GRAHA_ORDER.slice(0, 7).forEach((id) => { const r = ruled(id); if (r.some((x) => [4, 7, 10].includes(x)) && r.some((x) => [5, 9].includes(x))) push({ name: 'Yogakaraka', tone: 'good', planets: [id], houses: [...new Set([...r, P[id].house])], formed: `${nm(id)} rules both a kendra and a trikona (H${r.join(' & H')}) for this Lagna.`, meaning: `${nm(id)} is the single most beneficial planet for you: it gives raja-yoga-quality results in its dasha when it is well placed.` }) })
   // Raja yoga: kendra lord + trikona lord
@@ -226,13 +226,13 @@ export function findYogas(chart: ChartData): Yoga[] {
   if ([5, 7, 11].includes((moonR - P.jupiter.rashiIdx + 12) % 12) && !KENDRA.includes(P.moon.house)) push({ name: 'Shakata', tone: 'bad', planets: ['moon', 'jupiter'], houses: hs('moon', 'jupiter'), formed: 'The Moon is in the 6th, 8th or 12th from Jupiter, and not in a kendra from the Lagna.', meaning: 'Fortune rises and falls in cycles (like a wheel); recovery is part of the pattern. Counted as cancelled when the Moon is in a kendra.' })
   // Saraswati
   const goodH = (id: GrahaId) => [1, 2, 4, 5, 7, 9, 10].includes(P[id].house)
-  if (goodH('jupiter') && goodH('venus') && goodH('mercury') && ['Exalted', 'Own sign', 'Friendly sign'].includes(P.jupiter.dignity.label)) push({ name: 'Saraswati', tone: 'good', planets: ['jupiter', 'venus', 'mercury'], houses: hs('jupiter', 'venus', 'mercury'), formed: 'Jupiter, Venus and Mercury all occupy kendra, trikona or the 2nd house, with Jupiter well placed.', meaning: 'Learning, arts, eloquence and creativity; a person respected for skill and knowledge.' })
+  if (goodH('jupiter') && goodH('venus') && goodH('mercury') && [...DIGNIFIED, 'Friendly sign'].includes(P.jupiter.dignity.label)) push({ name: 'Saraswati', tone: 'good', planets: ['jupiter', 'venus', 'mercury'], houses: hs('jupiter', 'venus', 'mercury'), formed: 'Jupiter, Venus and Mercury all occupy kendra, trikona or the 2nd house, with Jupiter well placed.', meaning: 'Learning, arts, eloquence and creativity; a person respected for skill and knowledge.' })
   // Lakshmi
   const l9 = lordOf(9), l1 = lordOf(1)
-  if ((P[l9].dignity.label === 'Own sign' || P[l9].dignity.label === 'Exalted') && (KENDRA.includes(P[l9].house) || [5, 9].includes(P[l9].house)) && !['Debilitated', 'Enemy sign'].includes(P[l1].dignity.label)) push({ name: 'Lakshmi', tone: 'good', planets: [l9, l1], houses: [9, P[l9].house, 1, P[l1].house], formed: `The 9th lord ${nm(l9)} is ${P[l9].dignity.label.toLowerCase()} in H${P[l9].house} and the Lagna lord ${nm(l1)} is not weak.`, meaning: 'Prosperity with good character: wealth, comfort and respect that come with luck and merit.' })
+  if (DIGNIFIED.includes(P[l9].dignity.label) && (KENDRA.includes(P[l9].house) || [5, 9].includes(P[l9].house)) && !['Debilitated', 'Enemy sign'].includes(P[l1].dignity.label)) push({ name: 'Lakshmi', tone: 'good', planets: [l9, l1], houses: [9, P[l9].house, 1, P[l1].house], formed: `The 9th lord ${nm(l9)} is ${P[l9].dignity.label.toLowerCase()} in H${P[l9].house} and the Lagna lord ${nm(l1)} is not weak.`, meaning: 'Prosperity with good character: wealth, comfort and respect that come with luck and merit.' })
   // Amala
   const tenth = GRAHA_ORDER.filter((g) => P[g].house === 10)
-  if (tenth.length && tenth.every((g) => !MALEFIC.includes(g) && !(g === 'moon' && !waxing))) push({ name: 'Amala', tone: 'good', planets: tenth, houses: [10], formed: `Only benefic planets (${tenth.map(nm).join(', ')}) occupy the 10th house.`, meaning: 'A spotless reputation: a career known for integrity and a lasting good name.' })
+  if (tenth.length && tenth.every((g) => natureOf(chart, g) === 'benefic')) push({ name: 'Amala', tone: 'good', planets: tenth, houses: [10], formed: `Only benefic planets (${tenth.map(nm).join(', ')}) occupy the 10th house.`, meaning: 'A spotless reputation: a career known for integrity and a lasting good name.' })
   // Guru Chandal
   if (P.jupiter.house === P.rahu.house) push({ name: 'Guru Chandal', tone: 'bad', planets: ['jupiter', 'rahu'], houses: hs('jupiter', 'rahu'), formed: `Jupiter and Rahu share H${P.jupiter.house}.`, meaning: 'Conventional wisdom clashes with unconventional ambition: questions beliefs and teachers, can give unorthodox success but needs a firm moral compass.' })
   // Grahan
@@ -242,7 +242,7 @@ export function findYogas(chart: ChartData): Yoga[] {
   if (sameSign(chart, 'mars', 'rahu')) push({ name: 'Angarak', tone: 'bad', planets: ['mars', 'rahu'], houses: hs('mars', 'rahu'), formed: `Mars and Rahu share H${P.mars.house}.`, meaning: 'Intense, impulsive energy: great drive but anger, risk and accidents need conscious control.' })
   // Mars placement check
   if ([1, 2, 4, 7, 8, 12].includes(P.mars.house)) {
-    const soft = ['Own sign', 'Exalted'].includes(P.mars.dignity.label) || aspects('jupiter', 'mars') || sameSign(chart, 'mars', 'jupiter')
+    const soft = DIGNIFIED.includes(P.mars.dignity.label) || aspects('jupiter', 'mars') || sameSign(chart, 'mars', 'jupiter')
     push({ name: soft ? 'Mars placement (softened)' : 'Mars placement (Mangal)', tone: soft ? 'mixed' : 'bad', planets: ['mars'], houses: hs('mars'), formed: `Mars is in H${P.mars.house} from the Lagna.${soft ? ' It is in its own/exalted sign, or Jupiter\'s influence softens it.' : ''}`, meaning: 'Many traditions check this for partnership friction: Mars brings heat, urgency and strong will into close relationships. Schools differ on what cancels it, and a partner with similar energy is the usual balance. Not a verdict on marriage.' })
   }
   // Kala Sarpa
@@ -270,7 +270,8 @@ function stateOf(chart: ChartData, id: GrahaId): StateOut {
       tags.push({ label: band === 'peak' ? 'Debilitated · deep' : band === 'solid' ? 'Debilitated' : 'Debilitated · edge', tone: 'bad' })
       lines.push(band === 'peak' ? `Debilitated and within ${dist.toFixed(0)}° of its lowest point: its themes (${g.meaning.replace(/\.$/, '').toLowerCase()}) are the hardest to express here.` : band === 'solid' ? `Debilitated: its themes (${g.meaning.replace(/\.$/, '').toLowerCase()}) are under strain and need support.` : 'Debilitated by sign but near the edge: the weakness is mild.')
     }
-  } else if (d === 'Own sign') { strong = true; tags.push({ label: 'Own sign', tone: 'good' }); lines.push('At home in its own sign: steady, dependable results; it can deliver its themes on its own terms.') }
+  } else if (d === 'Moolatrikona') { strong = true; tags.push({ label: 'Moolatrikona', tone: 'good' }); lines.push('In its moolatrikona portion (BPHS 3.51-54): strong and dependable, rated above an ordinary own-sign place.') }
+  else if (d === 'Own sign') { strong = true; tags.push({ label: 'Own sign', tone: 'good' }); lines.push('At home in its own sign: steady, dependable results; it can deliver its themes on its own terms.') }
   else if (d === 'Friendly sign') { tags.push({ label: 'Friendly sign', tone: 'good' }); lines.push('In a friend\'s sign: supported, works without much friction.') }
   else if (d === 'Enemy sign') { weak = true; tags.push({ label: 'Enemy sign', tone: 'bad' }); lines.push('In an enemy\'s sign: works with friction; results come after some resistance.') }
   if (d === 'Debilitated' && !isNode) {
@@ -303,7 +304,7 @@ export function readHouse(chart: ChartData, h: number): HouseReading {
   const dest = L.house, inside = chart.byHouse[h]
   const dus = DUS.includes(h)
   const theme = THEME[h]
-  const benefic = (id: GrahaId) => natureOf(id) === 'benefic'   // one shared definition (U-001, U-037)
+  const benefic = (id: GrahaId) => natureOf(chart, id) === 'benefic'   // one shared definition (U-037, U-055)
   const aspectsHouse = (g: GrahaId, x: number) => aspectTargets(g, P[g].house).some((a) => a.toHouse === x && P[g].house !== x)
   const factors: Factor[] = [], findings: Bullet[] = [], needs: string[] = []
   const ls = stateOf(chart, lordId)

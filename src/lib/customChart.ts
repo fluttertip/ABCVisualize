@@ -50,7 +50,7 @@ export function chartFromLongitudes(lagnaLon: number, lon: Lons): ChartData {
     const L = norm360(lon[id]), ri = rashiOf(L), h = houseOf(ri, lagnaIdx)
     let sep = Math.abs(norm360(L - lon.sun)); if (sep > 180) sep = 360 - sep
     const orb = GRAHAS[id].combustOrb
-    placements[id] = { id, house: h, rashiIdx: ri, lon: L, degInSign: L % 30, nak: nakshatraOf(L), dignity: dignityOf(id, ri), retro: false, combust: orb > 0 && sep <= orb, speed: 0 }
+    placements[id] = { id, house: h, rashiIdx: ri, lon: L, degInSign: L % 30, nak: nakshatraOf(L), dignity: dignityOf(id, ri, L % 30), retro: false, combust: orb > 0 && sep <= orb, speed: 0 }
     byHouse[h].push(id)
   })
   const nl = norm360(lagnaLon)

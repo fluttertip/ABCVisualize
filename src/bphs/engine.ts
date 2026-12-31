@@ -1,6 +1,5 @@
 import type { Facts } from './facts'
 import type { Condition, Rule } from './types'
-import { natureOf } from './shared'
 export function holds(c: Condition, facts: Facts): boolean {
   const { planets, lords } = facts
   const within = (h: number[]) => planets.every((p) => h.includes(p.house))
@@ -17,7 +16,7 @@ export function holds(c: Condition, facts: Facts): boolean {
     case 'lordIn': return lords?.[c.lord].house === c.house
     case 'lordIs': { const l = lords?.[c.lord]; return !!l && (c.what === 'exalted' ? l.exalted : c.what === 'strong' ? l.strong : l.nature === c.what) }
     case 'lordWith': return !!lords?.[c.lord].withIds.includes(c.planet)
-    case 'related': { const l = lords?.[c.lord]; return !!l && [...(c.by === 'with' ? [] : l.aspectedBy), ...(c.by === 'aspect' ? [] : l.withIds)].some((g) => natureOf(g) === c.nature) }
+    case 'related': { const l = lords?.[c.lord]; return !!l && [...(c.by === 'with' ? [] : l.aspectedBy), ...(c.by === 'aspect' ? [] : l.withIds)].some((g) => facts.natures[g] === c.nature) }
     case 'not': return !holds(c.of, facts)
   }
 }

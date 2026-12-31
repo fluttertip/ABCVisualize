@@ -123,7 +123,7 @@ export function computeVarga(chart: ChartData, n: number): ChartData {
     const p = chart.placements[id]
     const v = pos(p.lon)
     const house = houseOf(v.sign, lagnaIdx)
-    placements[id] = { ...p, house, rashiIdx: v.sign, lon: v.sign * 30 + v.deg, degInSign: v.deg, dignity: dignityOf(id, v.sign) }
+    placements[id] = { ...p, house, rashiIdx: v.sign, lon: v.sign * 30 + v.deg, degInSign: v.deg, dignity: dignityOf(id, v.sign, n === 1 || isRebased(n) ? v.deg : undefined) }
     byHouse[house].push(id)
   })
   return { ...chart, frame: 'sidereal', lagnaLon: lagnaIdx * 30 + lagnaDeg, lagnaIdx, lagnaDeg, placements, byHouse }

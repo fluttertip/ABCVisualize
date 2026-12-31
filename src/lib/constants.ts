@@ -54,6 +54,7 @@ export interface Graha {
   exalted: number; debilitated: number; own: number[]; friends: GrahaId[]; enemies: GrahaId[]
   special: number[]; combustOrb: number; meaning: string
 }
+// Natural relations: Sun..Saturn follow BPHS 3.55; Rahu and Ketu follow the translator's note there (U-064).
 export const GRAHAS: Record<GrahaId, Graha> = {
   sun: { id: 'sun', name: 'Sun', nepali: 'Surya', short: 'Su', sym: '☉', color: '#fbbf24', orbitR: 0.46, exalted: 0, debilitated: 6, own: [4], friends: ['moon', 'mars', 'jupiter'], enemies: ['venus', 'saturn'], special: [], combustOrb: 0, meaning: 'Core identity, vitality, authority, father, life purpose.' },
   moon: { id: 'moon', name: 'Moon', nepali: 'Chandra', short: 'Mo', sym: '☽', color: '#7dd3fc', orbitR: 0.23, exalted: 1, debilitated: 7, own: [3], friends: ['sun', 'mercury'], enemies: [], special: [], combustOrb: 12, meaning: 'Emotional mind, intuition, mother, comfort, memory.' },
@@ -62,8 +63,8 @@ export const GRAHAS: Record<GrahaId, Graha> = {
   jupiter: { id: 'jupiter', name: 'Jupiter', nepali: 'Guru', short: 'Ju', sym: '♃', color: '#f59e0b', orbitR: 0.65, exalted: 3, debilitated: 9, own: [8, 11], friends: ['sun', 'moon', 'mars'], enemies: ['mercury', 'venus'], special: [5, 9], combustOrb: 11, meaning: 'Wisdom, expansion, dharma, mentors, higher learning.' },
   venus: { id: 'venus', name: 'Venus', nepali: 'Shukra', short: 'Ve', sym: '♀', color: '#f472b6', orbitR: 0.38, exalted: 11, debilitated: 5, own: [1, 6], friends: ['mercury', 'saturn'], enemies: ['sun', 'moon'], special: [], combustOrb: 10, meaning: 'Love, artistry, harmony, relationships, refinement.' },
   saturn: { id: 'saturn', name: 'Saturn', nepali: 'Shani', short: 'Sa', sym: '♄', color: '#818cf8', orbitR: 0.74, exalted: 6, debilitated: 0, own: [9, 10], friends: ['mercury', 'venus'], enemies: ['sun', 'moon', 'mars'], special: [3, 10], combustOrb: 15, meaning: 'Discipline, endurance, karma, structure, long-term mastery.' },
-  rahu: { id: 'rahu', name: 'Rahu', nepali: 'N. Node', short: 'Ra', sym: '☊', color: '#c084fc', orbitR: 0.83, exalted: 1, debilitated: 7, own: [10], friends: ['venus', 'saturn'], enemies: ['sun', 'moon'], special: [5, 9], combustOrb: 0, meaning: 'Ambition, foreign breakthroughs, amplification, future hunger.' },
-  ketu: { id: 'ketu', name: 'Ketu', nepali: 'S. Node', short: 'Ke', sym: '☋', color: '#94a3b8', orbitR: 0.83, exalted: 7, debilitated: 1, own: [7], friends: ['mars', 'jupiter'], enemies: ['sun', 'moon'], special: [5, 9], combustOrb: 0, meaning: 'Detachment, past-life mastery, sharp intuition, liberation.' },
+  rahu: { id: 'rahu', name: 'Rahu', nepali: 'N. Node', short: 'Ra', sym: '☊', color: '#c084fc', orbitR: 0.83, exalted: 1, debilitated: 7, own: [10], friends: ['jupiter', 'venus', 'saturn'], enemies: ['sun', 'moon', 'mars'], special: [5, 9], combustOrb: 0, meaning: 'Ambition, foreign breakthroughs, amplification, future hunger.' },
+  ketu: { id: 'ketu', name: 'Ketu', nepali: 'S. Node', short: 'Ke', sym: '☋', color: '#94a3b8', orbitR: 0.83, exalted: 7, debilitated: 1, own: [7], friends: ['mars', 'venus', 'saturn'], enemies: ['sun', 'moon'], special: [5, 9], combustOrb: 0, meaning: 'Detachment, past-life mastery, sharp intuition, liberation.' },
 }
 export const GRAHA_ORDER: GrahaId[] = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu']
 

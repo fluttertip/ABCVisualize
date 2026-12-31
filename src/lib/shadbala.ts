@@ -5,6 +5,9 @@ import { midheaven } from './chalit'
 import { lahiriAyanamsa, moonSidAt, siderealAt } from './engine'
 import { norm360 } from './math'
 import { vargaPos } from './vargas'
+import { natureOf } from '../bphs/shared'
+import { SETTINGS } from '../bphs/settings'
+import { MOOLATRIKONA } from '../bphs/rules/ch3'
 
 /**
  * SHADBALA ("six strengths") of the seven planets Sun..Saturn, in virupas (shashtiamsa; 60 virupas = 1 rupa), after Brihat Parashara Hora Shastra ch. 27.
@@ -16,8 +19,6 @@ export type SbPlanet = (typeof SB_PLANETS)[number]
 export const SB_MIN: Record<SbPlanet, number> = { sun: 390, moon: 360, mars: 300, mercury: 420, jupiter: 390, venus: 330, saturn: 300 }
 const NAISARGIKA: Record<SbPlanet, number> = { sun: 60, moon: 51.43, venus: 42.85, jupiter: 34.28, mercury: 25.71, mars: 17.14, saturn: 8.57 }
 const DEBIL_PT: Record<SbPlanet, number> = { sun: 190, moon: 213, mars: 118, mercury: 345, jupiter: 275, venus: 177, saturn: 20 }
-const MOOLA: Record<SbPlanet, [number, number, number]> = { sun: [4, 0, 20], moon: [1, 3, 30], mars: [0, 0, 12], mercury: [5, 15, 20], jupiter: [8, 0, 10], venus: [6, 0, 15], saturn: [10, 0, 20] }
-const BENEFIC: SbPlanet[] = ['moon', 'mercury', 'jupiter', 'venus']
 const WEEKDAY: GrahaId[] = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn']
 const HORA_SEQ: GrahaId[] = ['sun', 'venus', 'mercury', 'moon', 'saturn', 'jupiter', 'mars']
 const BODY: Record<SbPlanet, Astronomy.Body> = { sun: Astronomy.Body.Sun, moon: Astronomy.Body.Moon, mars: Astronomy.Body.Mars, mercury: Astronomy.Body.Mercury, jupiter: Astronomy.Body.Jupiter, venus: Astronomy.Body.Venus, saturn: Astronomy.Body.Saturn }
@@ -34,7 +35,7 @@ export const SHADBALA_NOTES = [
   'Sun, Moon, Mars, Mercury, Jupiter, Venus and Saturn only. Rahu and Ketu have no Shadbala.',
   'Sthana: Moolatrikona is judged by degree in the Rashi (D1) chart only; the other six vargas (D2, D3, D7, D9, D12, D30) count own sign / friend / enemy by sign.',
   'Friendship is the five-fold (compound) one: natural friendship plus temporary friendship from the planets\' houses in D1.',
-  'Kala: the Moon is counted as a benefic for Paksha bala (as are Mercury, Jupiter, Venus); Sun, Mars, Saturn are malefics. The Sun\'s Ayana bala is doubled.',
+  'Benefic/malefic follows BPHS 3.11 (a setting): a waning Moon, and Mercury joined with a malefic, count as malefic. The Moon\'s own Paksha bala still uses the benefic formula (U-092). The Sun\'s Ayana bala is doubled.',
   'Sunrise and sunset come from the astronomy engine for your birth place (upper limb, with refraction). Weekday and hora run from sunrise.',
   'Abda lord = lord of the weekday on which the Sun last entered sidereal Aries. Masa lord = lord of the weekday of the last new moon. Both use the local calendar day.',
   'Chesta: Sun uses its Ayana bala, Moon its Paksha bala. Mars to Saturn use the Chesta-kendra (mean Sun / mean heliocentric longitude method).',
@@ -131,13 +132,15 @@ export function shadbala(chart: ChartData, b: BirthInput): ShadbalaResult {
   const T = (chart.jd - 2451545) / 36525, ayan = lahiriAyanamsa(chart.jd)
   const meanSun = norm360(meanLon('earth', T, ayan) + 180)
 
+  const benefic = (g: SbPlanet) => natureOf(chart, g) === 'benefic'   // shared definition (U-055)
+
   const rows = SB_PLANETS.map((p): SbRow => {
     const pl = P[p]
     // ---- 1 Sthana
     const uchcha = adist(lon(p), DEBIL_PT[p]) / 3
     const vs = [1, 2, 3, 7, 9, 12, 30].map((n) => {
       const sign = vargaPos(lon(p), n).sign
-      const [ms, lo, hi] = MOOLA[p]
+      const [ms, lo, hi] = MOOLATRIKONA[p]!
       if (n === 1 && sign === ms && pl.degInSign >= lo && pl.degInSign < hi) return 45
       const lord = RASHIS[sign].lord
       return lord === p ? 30 : relPoints(p, lord, chart)
@@ -156,7 +159,7 @@ export function shadbala(chart: ChartData, b: BirthInput): ShadbalaResult {
     const diurnal = (hMid / 12) * 60
     const nata = p === 'mercury' ? 60 : p === 'sun' || p === 'jupiter' || p === 'venus' ? diurnal : 60 - diurnal
     const pk = elong / 3
-    const paksha = BENEFIC.includes(p) ? pk : 60 - pk
+    const paksha = benefic(p) || (p === 'moon' && SETTINGS.moonPakshaAsBenefic) ? pk : 60 - pk
     const tribhaga = p === 'jupiter' ? 60 : trib === p ? 60 : 0
     const dec = Astronomy.Equator(BODY[p], date, obs, true, true).dec
     const ayBase = clamp(((p === 'moon' || p === 'saturn' ? 23.45 - dec : p === 'mercury' ? 23.45 + Math.abs(dec) : 23.45 + dec) / 46.9) * 60, 0, 60)
@@ -175,7 +178,7 @@ export function shadbala(chart: ChartData, b: BirthInput): ShadbalaResult {
     }
     // ---- 6 Drik
     let drik = 0
-    SB_PLANETS.forEach((a) => { if (a !== p) drik += (BENEFIC.includes(a) ? 1 : -1) * aspectVirupa(norm360(lon(p) - lon(a)), a) })
+    SB_PLANETS.forEach((a) => { if (a !== p) drik += (benefic(a) ? 1 : -1) * aspectVirupa(norm360(lon(p) - lon(a)), a) })
     drik /= 4
     const total = sthana.total + dig + kala.total + chesta + NAISARGIKA[p] + drik
     return { id: p, sthana, dig, kala, chesta, naisargika: NAISARGIKA[p], drik, total, rupas: total / 60, min: SB_MIN[p], ratio: total / SB_MIN[p] }

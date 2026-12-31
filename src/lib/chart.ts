@@ -1,6 +1,8 @@
 import { CITIES, GRAHAS, GRAHA_ORDER, GrahaId, NAKSHATRAS, RASHIS } from './constants'
 import { computeEphemeris, computeJD, outerAt } from './engine'
 import { norm360 } from './math'
+import { MOOLATRIKONA } from '../bphs/rules/ch3'
+import { SETTINGS } from '../bphs/settings'
 
 export type Frame = 'sidereal' | 'tropical'
 /**
@@ -35,7 +37,21 @@ export function nakshatraOf(sid: number): NakInfo {
   return { idx, name: n.name, lord: n.lord, pada, akshar: n.padas[pada - 1] }
 }
 
-export function dignityOf(id: GrahaId, rashiIdx: number): Dignity {
+/** Ch.3 v49-54: the sign split by degree. Sun to Saturn; Rahu and Ketu have no split. */
+export function degreeDignity(id: GrahaId, rashiIdx: number, deg: number): Dignity {
+  const g = GRAHAS[id], mt = MOOLATRIKONA[id]
+  if (rashiIdx !== g.debilitated && mt && rashiIdx === mt[0] && deg >= mt[1] && deg < mt[2]) return { label: 'Moolatrikona', short: '★', tone: 'own' }
+  // Mercury: Virgo beyond 20 degrees is own house, not exaltation
+  if (id === 'mercury' && rashiIdx === g.exalted && deg >= 20) return { label: 'Own sign', short: '★', tone: 'own' }
+  return signDignity(id, rashiIdx)
+}
+
+/** Pass `deg` for a rashi (D1) position. Leave it out for divisional charts: v51-54 is about the rashi. */
+export function dignityOf(id: GrahaId, rashiIdx: number, deg?: number): Dignity {
+  return deg !== undefined && SETTINGS.dignity === 'degree' ? degreeDignity(id, rashiIdx, deg) : signDignity(id, rashiIdx)
+}
+
+function signDignity(id: GrahaId, rashiIdx: number): Dignity {
   const g = GRAHAS[id]
   if (rashiIdx === g.exalted) return { label: 'Exalted', short: '↑', tone: 'good' }
   if (rashiIdx === g.debilitated) return { label: 'Debilitated', short: '↓', tone: 'bad' }
@@ -81,7 +97,7 @@ export function computeChart(b: BirthInput, c: Omit<Controls, 'morphT'>, frame: 
     const lon = frame === 'sidereal' ? bd.sid : bd.trop
     const ri = rashiOf(lon), h = houseOf(ri, lagnaIdx)
     placements[id] = {
-      id, house: h, rashiIdx: ri, lon, degInSign: norm360(lon) % 30, nak: nakshatraOf(bd.sid), dignity: dignityOf(id, ri),
+      id, house: h, rashiIdx: ri, lon, degInSign: norm360(lon) % 30, nak: nakshatraOf(bd.sid), dignity: dignityOf(id, ri, norm360(lon) % 30),
       retro: bd.isRetro && id !== 'rahu' && id !== 'ketu', combust: bd.isCombust, speed: bd.speed,
     }
     byHouse[h].push(id)
