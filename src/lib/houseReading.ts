@@ -1,6 +1,7 @@
 import { GRAHAS, GrahaId, GRAHA_ORDER, HOUSES, RASHIS } from './constants'
 import { ChartData, aspectTargets } from './chart'
 import { norm360 } from './math'
+import { natureOf } from '../bphs/shared'
 
 /**
  * Rule-based reading for one house. No AI: every sentence comes from a classical rule that fires on THIS chart's data.
@@ -126,7 +127,7 @@ const LENS: Record<number, string[]> = {
   5: ['Check the 5th lord, Jupiter and the 5th from the Moon together for children and creativity.', 'The 5th is purva punya (past merit); a strong 5th lord is the engine behind raja yogas.', 'A benefic here helps intelligence; a lone malefic can make results come after delay.'],
   6: ['Upachaya + dusthana: malefics do well here; they defeat rivals, debts and illness.', 'A strong 6th lord is not "good luck", it is the ability to out-work problems.', 'The 6th lord\'s dasha is when debts, litigation and health issues surface or get solved.'],
   7: ['Venus (for men) and Jupiter (for women) are the marriage significators; weigh them with the 7th lord.', 'The 2nd house (family) is read along with the 7th for how stable the marriage becomes.', 'The 7th is also business partnership and open enemies, not only marriage.'],
-  8: ['The 8th lord in the 8th is classically protective for longevity.', 'Saturn is the significator of life span; his condition counts more than the sign here.', 'It also holds inheritance, insurance, research and anything hidden: results feel sudden.'],
+  8: ['BPHS 24.92: the 8th lord in the 8th gives long life only if it is strong, medium life if weak.', 'Saturn is the significator of life span; his condition counts more than the sign here.', 'It also holds inheritance, insurance, research and anything hidden: results feel sudden.'],
   9: ['A strong 9th lord is the main source of luck; read it with Jupiter (grace) and the Sun (father).', 'The 9th from the 9th is the 5th: past merit and present dharma are linked.', 'Long journeys and higher study are the practical outcomes of this house.'],
   10: ['Read career from three seats: the 10th from the Lagna, from the Moon and from the Sun.', 'Saturn is the natural significator of work; the 10th lord shows the field, Saturn shows the effort.', 'A planet in the 10th is the loudest voice in how the world sees you.'],
   11: ['Upachaya: gains grow with time; the 11th is the best house for malefics.', 'Income is judged with the 2nd and the 11th lords together, plus Jupiter.', 'Elder siblings, friends and communities are all part of the 11th\'s promise.'],
@@ -302,8 +303,7 @@ export function readHouse(chart: ChartData, h: number): HouseReading {
   const dest = L.house, inside = chart.byHouse[h]
   const dus = DUS.includes(h)
   const theme = THEME[h]
-  const waxing = norm360(P.moon.lon - P.sun.lon) < 180
-  const benefic = (id: GrahaId) => id === 'jupiter' || id === 'venus' ? true : id === 'moon' ? waxing : id === 'mercury' ? !GRAHA_ORDER.some((g) => g !== 'mercury' && MALEFIC.includes(g) && P[g].house === P.mercury.house) : false
+  const benefic = (id: GrahaId) => natureOf(id) === 'benefic'   // one shared definition (U-001, U-037)
   const aspectsHouse = (g: GrahaId, x: number) => aspectTargets(g, P[g].house).some((a) => a.toHouse === x && P[g].house !== x)
   const factors: Factor[] = [], findings: Bullet[] = [], needs: string[] = []
   const ls = stateOf(chart, lordId)
@@ -312,7 +312,7 @@ export function readHouse(chart: ChartData, h: number): HouseReading {
   const ruledOther = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((n) => n !== h && RASHIS[(lagna + n - 1) % 12].lord === lordId)
   let lordTxt: string, lordTone: Tone
   if (dest === h) { lordTxt = `The lord stays in its own house, so ${theme} are self-contained: the house is looked after by its own owner and does not depend on outside planets.`; lordTone = 'good' }
-  else if (dus && DUS.includes(dest)) { lordTxt = `The lord of a difficult house sits in another difficult house (${ord(dest)}): a classical "reversal" setup where the problems of ${theme} tend to cancel themselves and can even turn into an advantage.`; lordTone = 'good' }
+  else if (dus && DUS.includes(dest)) { lordTxt = `The lord of a difficult house sits in another difficult house (${ord(dest)}): a classical "reversal" setup where the problems of ${theme} are said by some traditions to cancel themselves (BPHS ch.24 gives hard results for several such placements) and can even turn into an advantage.`; lordTone = 'good' }
   else {
     const base = `${cap(theme)} get routed through ${THEME[dest]}.`
     const by: Record<number, string> = {

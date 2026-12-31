@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { HouseLayers } from './HouseLayers'
 import { Link } from 'react-router-dom'
 import { ChartData } from '../lib/chart'
 import { GRAHAS, GRAHA_ORDER, GrahaId, RASHIS } from '../lib/constants'
@@ -149,6 +150,8 @@ export function DetailPanel({ chart }: { chart: ChartData; birthChart?: ChartDat
           <ul className="mt-1.5 space-y-1">{r.factors.map((f) => <li key={f.label} className="flex gap-2 text-[11.5px] leading-snug text-slate-400"><span className={`w-5 shrink-0 text-right font-mono ${f.score > 0 ? 'text-emerald-300' : f.score < 0 ? 'text-rose-300' : 'text-slate-500'}`}>{f.score > 0 ? '+' : ''}{f.score}</span><span><b className="text-slate-300">{f.label}:</b> {f.text}</span></li>)}</ul>
         </details>
       </Block>
+
+      <HouseLayers chart={chart} h={h} />
 
       <Block title={`How to read the ${ordinal(h)} house`} hint="the rules classics use for it" open={false}>
         <ul className="space-y-1.5">{r.lens.map((t, i) => <li key={i} className="flex gap-2 text-[12.5px] leading-snug text-slate-300"><span className="text-slate-500">•</span>{t}</li>)}</ul>
