@@ -1,3 +1,4 @@
+// src/bphs/shared.ts
 /** Shared ideas, defined once. */
 import { GRAHAS, GrahaId } from '../lib/constants'
 import { ChartData, aspectTargets } from '../lib/chart'
@@ -35,7 +36,11 @@ export const fixedNature = (id: GrahaId): Nature => (['moon', 'mercury', 'jupite
 /** The one benefic/malefic definition for the whole app (U-055). */
 export const natureOf = (c: ChartData, id: GrahaId): Nature => (SETTINGS.nature === 'verse' ? ch3Nature(c, id).nature : fixedNature(id))
 
-/** U-009: "related to" = conjunct or aspected, by the seven planets only (U-024: Rahu/Ketu not counted). */
+/**
+ * U-009: "related to" = conjunct or aspected.
+ * U-024/U-114 (owner): Rahu and Ketu are malefics everywhere, so their company counts.
+ * Their aspects are not counted (U-137): this function is for the seven planets' aspects.
+ */
 export const aspects = (chart: ChartData, by: GrahaId, to: GrahaId) =>
   by !== to && aspectTargets(by, chart.placements[by].house).some((a) => a.toHouse === chart.placements[to].house)
 /** U-010: "strong" = Shadbala at or above the required minimum the app already uses. */

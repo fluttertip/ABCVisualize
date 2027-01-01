@@ -1,0 +1,3 @@
+/** Which book lines stay hidden until the reader asks for them. A word safety net, plus whole sets marked in the registry. */
+const HARSH = /\b(die[sd]?|dying|death|dead|widow\w*|kill\w*|short[- ]?li\w*|ill|illness|sick\w*|disease\w*|ulcers?|childless|barren|loss(es)? of|no (sons?|children|issue|marital)|thief|wicked|sinful|liar|disobedient)\b/i
+export const isSensitive = (text: string) => HARSH.test(text)

@@ -1,6 +1,7 @@
+// tests/ch13.test.ts
 // BPHS ch.13. Run with: npx tsx tests/ch13.test.ts
 import { houseContext } from '../src/bphs/houseConditions'
-import { CH13_EYES, CH13_WEALTH } from '../src/bphs/rules/ch13'
+import { CH13_EYES, CH13_SPEECH, CH13_WEALTH } from '../src/bphs/rules/ch13'
 import { GRAHA_ORDER } from '../src/lib/constants'
 
 const fail: string[] = []
@@ -35,6 +36,10 @@ ok(!ids(chart({ mercury: 2 }, 4)).some((i) => i.startsWith('13-v4')), 'one lord 
 ok(ids(chart({ venus: 1 }, 0, { venus: 'Own sign' })).includes('13-v10-fame'), 'v10')
 ok(ids(chart({ venus: 1 }), CH13_EYES, { venus: 1.1 }).includes('13-v12-fine'), 'strong 2nd lord')
 ok(ids(chart({ venus: 7 }), CH13_EYES).includes('13-v12-trouble'), '2nd lord in the 8th')
+
+// v13: Aries, 2nd lord Venus in Taurus with Saturn
+ok(ids(chart({ venus: 1, saturn: 1 }), CH13_SPEECH).includes('13-v13-tales'), 'v13')
+ok(!ids(chart({ venus: 5, saturn: 1 }), CH13_SPEECH).includes('13-v13-tales'), 'v13 needs the lord with a malefic')
 
 if (fail.length) throw new Error(fail.join('; '))
 console.log('ok ch13')

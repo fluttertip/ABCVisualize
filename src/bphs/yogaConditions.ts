@@ -1,5 +1,6 @@
+// src/bphs/yogaConditions.ts
 /** Conditions used by the BPHS ch.43 yogas. Houses are whole-sign houses from the ascendant. */
-import { GRAHAS, GrahaId, RASHIS } from '../lib/constants'
+import { GRAHAS, GRAHA_ORDER, GrahaId, RASHIS } from '../lib/constants'
 import type { ChartData } from '../lib/chart'
 import { SEVEN, Nature, aspects, isStrong, natureOf } from './shared'
 
@@ -28,12 +29,16 @@ export interface Yoga { id: string; verses: string; result: string; formed: stri
 export function yogaMatcher(c: ChartData, ratios: Partial<Record<GrahaId, number>>) {
   const P = c.placements
   const id = (w: Who): GrahaId => (typeof w === 'number' ? RASHIS[(c.lagnaIdx + w - 1) % 12].lord : w)
-  const withIt = (g: GrahaId) => SEVEN.filter((x) => x !== g && P[x].house === P[g].house)
-  const around = (g: GrahaId) => SEVEN.filter((x) => x !== g && (P[x].house === P[g].house || aspects(c, x, g)))
+  // U-024/U-114: Rahu and Ketu count by company. Only the seven planets aspect (U-137).
+  const NINE = GRAHA_ORDER.filter((g) => P[g])
+  const withIt = (g: GrahaId) => NINE.filter((x) => x !== g && P[x].house === P[g].house)
+  const around = (g: GrahaId) => NINE.filter((x) => x !== g && (P[x].house === P[g].house || (SEVEN.includes(x) && aspects(c, x, g))))
   const exalted = (g: GrahaId) => P[g].dignity.label === 'Exalted'
   const dignified = (g: GrahaId) => ['Exalted', 'Moolatrikona', 'Own sign', 'Friendly sign'].includes(P[g].dignity.label)
   const ratio = (g: GrahaId) => ratios[g] ?? 0
-  const ofNature = (n: Nature) => SEVEN.filter((g) => natureOf(c, g) === n)
+  const ofNature = (n: Nature) => NINE.filter((g) => natureOf(c, g) === n)
+  // "all malefics in ..." stays on the seven: the nodes are always opposite, so v56, 65, 66 could never form (U-138)
+  const sevenOfNature = (n: Nature) => SEVEN.filter((g) => natureOf(c, g) === n)
 
   function holds(k: Cond): boolean {
     switch (k.type) {
@@ -43,7 +48,7 @@ export function yogaMatcher(c: ChartData, ratios: Partial<Record<GrahaId, number
       case 'risingSign': return c.lagnaIdx === k.sign
       case 'risingDual': return RASHIS[c.lagnaIdx].style === 'Dual'
       case 'in': return k.who.every((w) => k.houses.includes(P[id(w)].house))
-      case 'every': return ofNature(k.nature).every((g) => (k.except !== undefined && g === id(k.except)) || k.houses.includes(P[g].house))
+      case 'every': return sevenOfNature(k.nature).every((g) => (k.except !== undefined && g === id(k.except)) || k.houses.includes(P[g].house))
       case 'some': {
         const there = ofNature(k.nature).filter((g) => k.houses.includes(P[g].house))
         return there.length > 0 && (!k.noBenefic || there.every((g) => !around(g).some((x) => natureOf(c, x) === 'benefic')))

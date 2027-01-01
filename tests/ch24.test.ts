@@ -1,3 +1,5 @@
+// tests/ch24.test.ts
+// BPHS ch.24. Run with: npx tsx tests/ch24.test.ts
 import { CH24 } from '../src/bphs/rules/ch24'
 import { match } from '../src/bphs/engine'
 import { lordFactsOf } from '../src/bphs/facts'
@@ -29,6 +31,16 @@ const v18 = (other: string, house: number) => ids(chart((id) => (id === 'venus' 
 ok(v18('jupiter', 6).includes('24-L2H6'), 'v18 benefic with lord')
 ok(!v18('jupiter', 12).includes('24-L2H6') && !v18('jupiter', 12).includes('24-L2H6-1'), 'v18 aspect alone does nothing')
 ok(v18('mars', 6).includes('24-L2H6-1'), 'v18 malefic with lord')
+
+// Rahu and Ketu are malefics (U-024): their company counts, their position elsewhere does not
+const node = (id: 'rahu' | 'ketu', house: number) => {
+  const c = chart((g) => (g === 'venus' ? 6 : 2))
+  c.placements[id] = { house, rashiIdx: house - 1, dignity: { label: '' } }
+  return ids(c)
+}
+ok(node('rahu', 6).includes('24-L2H6-1'), 'v18 Rahu with the lord')
+ok(node('ketu', 6).includes('24-L2H6-1'), 'v18 Ketu with the lord')
+ok(!node('rahu', 12).includes('24-L2H6-1'), 'v18 Rahu opposite does not count')
 
 // v92: strength decides. Aries: 8th lord Mars in the 8th
 ok(ids(all(8), { mars: 1.2 }).includes('24-L8H8'), 'v92 strong')

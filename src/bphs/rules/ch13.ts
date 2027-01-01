@@ -1,4 +1,5 @@
-/** BPHS ch.13 (Santhanam): effects of the second house, verses 1-12, in our own words. Later verses were not attached (U-135). */
+// src/bphs/rules/ch13.ts
+/** BPHS ch.13 (Santhanam): effects of the second house, verses 1-13, in our own words. */
 import type { HCond, HouseRule } from '../houseConditions'
 
 const any = (...of: HCond[]): HCond => ({ type: 'any', of })
@@ -41,6 +42,12 @@ export const CH13_WEALTH: HouseRule[] = [
     { type: 'dignity', who: 2, is: ['Own sign', 'Exalted', 'Moolatrikona'] }),                          // U-133
   r('v11-ease', '11', 'The 2nd lord is with a benefic and holds Paravatamsa or a higher grade.', 'All kinds of wealth without effort.',  // U-134
     all({ type: 'with', who: 2, nature: 'benefic' }, { type: 'goodVargas', who: 2, min: 6 })),
+]
+
+/** v13: printed at the top of the ch.14 attachment. */
+export const CH13_SPEECH: HouseRule[] = [
+  r('v13-tales', '13', 'A malefic is in the 2nd and the 2nd lord is joined with a malefic.', 'Carries tales, speaks untruth and suffers windy (Vata) disorders.',   // U-140
+    all({ type: 'occupied', house: 2, nature: 'malefic' }, { type: 'with', who: 2, nature: 'malefic' })),
 ]
 
 export const CH13_EYES: HouseRule[] = [

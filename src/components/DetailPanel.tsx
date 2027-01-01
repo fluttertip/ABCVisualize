@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { HouseLayers } from './HouseLayers'
 import { Link } from 'react-router-dom'
-import { ChartData } from '../lib/chart'
+import { ChartData, birthMinute, computeChart } from '../lib/chart'
+import { shadbala } from '../lib/shadbala'
+import { useChartData } from '../lib/useChartData'
+import { judgeHouse } from '../bphs/calc/houseJudge'
 import { GRAHAS, GRAHA_ORDER, GrahaId, RASHIS } from '../lib/constants'
 import { HOUSE_GUIDE } from '../data/housesGuide'
 import { GOOD_FROM_MOON } from '../lib/timing'
@@ -81,12 +84,17 @@ function YogaRow({ y }: { y: Yoga }) {
   )
 }
 
+const STANDING = { prospers: 'Signs of prosperity', suffers: 'Signs of harm', both: 'Signs of both', neither: 'No test applies' }
+
 export function DetailPanel({ chart }: { chart: ChartData; birthChart?: ChartData }) {
   const h = useChart((s) => s.selectedHouse)
   const pick = (n: number) => useChart.getState().select(n)
   const g = HOUSE_GUIDE[h - 1]
   const r = useMemo(() => readHouse(chart, h), [chart, h])
   const dig = DIG_BALA[h] ?? []
+  const { birth } = useChartData()
+  const natal = useMemo(() => computeChart(birth, { minuteOfDay: birthMinute(birth), dayOffset: 0, yearOffset: 0, hourOffset: 0, minuteOffset: 0 }, 'sidereal'), [birth])
+  const judgement = useMemo(() => judgeHouse(natal, h, Object.fromEntries(shadbala(natal, birth).rows.map((x) => [x.id, x.ratio]))).standing, [natal, birth, h])
   const upachaya = g.groups.includes('Upachaya')
   const transit = GRAHA_ORDER.filter((id) => GOOD_FROM_MOON[id].includes(h))
 
@@ -107,11 +115,11 @@ export function DetailPanel({ chart }: { chart: ChartData; birthChart?: ChartDat
         <div className="mt-1.5 flex flex-wrap gap-1">{g.groups.map((x) => <span key={x} className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10.5px] text-slate-300">{x}</span>)}</div>
       </header>
 
-      {/* verdict: what the rules say about THIS house in THIS chart */}
-      <div className={`rounded-lg border px-2.5 py-2 ${TONE[r.verdict.tone]}`}>
-        <div className="flex items-baseline justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Reading of this house</span><span className="font-mono text-[11px] opacity-80">{r.verdict.score > 0 ? '+' : ''}{r.verdict.score}</span></div>
-        <div className="text-[15px] font-semibold text-white">{r.verdict.label}</div>
-        <p className="mt-0.5 text-[12px] leading-snug opacity-90">{r.verdict.blurb}</p>
+      {/* ch.11 v14-16, on the birth chart, the same test "Your reading" uses */}
+      <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Birth chart, BPHS ch.11 v14-16</span>
+        <div className="text-[15px] font-semibold text-white">{STANDING[judgement]}</div>
+        <p className="mt-0.5 text-[12px] leading-snug text-slate-400">Reasons are under Your reading, Houses.</p>
       </div>
 
       <Block title="What your chart says" hint="meaning, not position" count={r.findings.length}>
@@ -146,8 +154,8 @@ export function DetailPanel({ chart }: { chart: ChartData; birthChart?: ChartDat
       <Block title="What this house needs" hint="from the rules above" count={r.needs.length}>
         <ul className="space-y-1.5">{r.needs.map((t, i) => <li key={i} className="flex gap-2 text-[12.5px] leading-snug text-slate-200"><span className="text-slate-500">→</span>{t}</li>)}</ul>
         <details className="group mt-2 border-t border-white/10 pt-1.5">
-          <summary className="cursor-pointer list-none text-[11.5px] text-mute hover:text-white [&::-webkit-details-marker]:hidden"><span className="mr-1 inline-block text-[9px] transition group-open:rotate-90">▶</span>Rules behind the reading</summary>
-          <ul className="mt-1.5 space-y-1">{r.factors.map((f) => <li key={f.label} className="flex gap-2 text-[11.5px] leading-snug text-slate-400"><span className={`w-5 shrink-0 text-right font-mono ${f.score > 0 ? 'text-emerald-300' : f.score < 0 ? 'text-rose-300' : 'text-slate-500'}`}>{f.score > 0 ? '+' : ''}{f.score}</span><span><b className="text-slate-300">{f.label}:</b> {f.text}</span></li>)}</ul>
+          <summary className="cursor-pointer list-none text-[11.5px] text-mute hover:text-white [&::-webkit-details-marker]:hidden"><span className="mr-1 inline-block text-[9px] transition group-open:rotate-90">▶</span>What else shapes this house</summary>
+          <ul className="mt-1.5 space-y-1">{r.factors.map((f) => <li key={f.label} className="flex gap-2 text-[11.5px] leading-snug text-slate-400"><span><b className="text-slate-300">{f.label}:</b> {f.text}</span></li>)}</ul>
         </details>
       </Block>
 

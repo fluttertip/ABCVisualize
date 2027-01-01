@@ -8,6 +8,8 @@ import { ControlsBar } from '../components/ControlsBar'
 import { DetailPanel } from '../components/DetailPanel'
 import { ExtraCharts } from '../components/ExtraCharts'
 import { StrengthSection } from '../components/StrengthSection'
+import { ClassicalSection } from '../components/ClassicalSection'
+import { YourReading } from '../components/YourReading'
 import { KundaliChart } from '../components/KundaliChart'
 import { SkyWheel } from '../components/SkyWheel'
 import { VargaSection } from '../components/VargaSection'
@@ -23,6 +25,8 @@ const VargaSectionM = memo(VargaSection)
 const TimingSectionM = memo(TimingSection)
 const ExtraChartsM = memo(ExtraCharts)
 const StrengthSectionM = memo(StrengthSection)
+const ClassicalSectionM = memo(ClassicalSection)
+const YourReadingM = memo(YourReading)
 
 type Phase = 'idle' | 'flight' | 'reveal'
 type Stage = 'fly1' | 'copy' | 'fly2' | 'morph'
@@ -41,7 +45,7 @@ const X_AT = 0.78     // the real D1 chart starts cross-fading in at this point 
 const pickHG = (h: number, g: Parameters<ReturnType<typeof useChart.getState>['select']>[1]) => useChart.getState().select(h, g)   // stable identity so the memoized diamond is not redrawn on every animation frame
 const T_REVEAL = 4400 // after that: labels, planets, arrows fade in one after another
 
-const NAV: [string, string][] = [['sec-chart', 'Chart & houses'], ['sec-varga', 'Divisional'], ['sec-timing', 'Timing'], ['sec-transit', 'Transits'], ['sec-strength', 'Strength']]
+const NAV: [string, string][] = [['sec-chart', 'Chart & houses'], ['sec-varga', 'Divisional'], ['sec-timing', 'Timing'], ['sec-transit', 'Transits'], ['sec-strength', 'Strength'], ['sec-reading', 'Your reading'], ['sec-classical', 'More tables']]
 
 /** which section is on screen now (for the jump bar); sections that are not mounted yet are simply skipped */
 function useActiveSection(ids: string[], ready: boolean) {
@@ -303,6 +307,8 @@ export function ChartPage() {
           <div id="sec-timing" className="scroll-mt-14"><TimingSectionM /></div>
           <div id="sec-transit" className="scroll-mt-14"><ExtraChartsM /></div>
           <div id="sec-strength" className="scroll-mt-14"><StrengthSectionM /></div>
+          <div id="sec-reading" className="scroll-mt-14"><YourReadingM /></div>
+          <div id="sec-classical" className="scroll-mt-14"><ClassicalSectionM /></div>
         </div>
       )}
 

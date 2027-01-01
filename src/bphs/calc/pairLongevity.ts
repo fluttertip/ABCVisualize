@@ -1,5 +1,6 @@
+// src/bphs/calc/pairLongevity.ts
 /** BPHS ch.43 v33-50: long, medium or short life from three pairs. The book's method only, not a prediction. */
-import { GRAHAS, GrahaId, RASHIS } from '../../lib/constants'
+import { GRAHAS, GRAHA_ORDER, GrahaId, RASHIS } from '../../lib/constants'
 import type { ChartData } from '../../lib/chart'
 import { norm360 } from '../../lib/math'
 import { SEVEN, aspects, natureOf } from '../shared'
@@ -23,7 +24,8 @@ function classOf(a: number, b: number): PairClass {
 }
 
 /** planets joined with or aspecting `g` */
-const influences = (c: ChartData, g: GrahaId) => SEVEN.filter((x) => x !== g && (c.placements[x].house === c.placements[g].house || aspects(c, x, g)))
+const influences = (c: ChartData, g: GrahaId) => GRAHA_ORDER.filter((x) => x !== g && !!c.placements[x] &&
+  (c.placements[x].house === c.placements[g].house || (SEVEN.includes(x) && aspects(c, x, g))))   // U-024, U-137
 
 export function pairLongevity(c: ChartData, horaLon: number): PairResult {
   const planet = (id: GrahaId): Point => ({ name: GRAHAS[id].name, planet: id, lon: c.placements[id].lon })

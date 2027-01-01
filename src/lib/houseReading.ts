@@ -2,6 +2,7 @@ import { GRAHAS, GrahaId, GRAHA_ORDER, HOUSES, RASHIS } from './constants'
 import { ChartData, aspectTargets } from './chart'
 import { norm360 } from './math'
 import { natureOf } from '../bphs/shared'
+import { rajaLinks, yogakarakas } from '../bphs/rules/ch34'
 
 /**
  * Rule-based reading for one house. No AI: every sentence comes from a classical rule that fires on THIS chart's data.
@@ -177,18 +178,14 @@ export function findYogas(chart: ChartData): Yoga[] {
   // Pancha Mahapurusha
   const MP: [GrahaId, string, string][] = [['mars', 'Ruchaka', 'Bold, commanding, a natural fighter or leader'], ['mercury', 'Bhadra', 'Intelligent, articulate and skilled in business or learning'], ['jupiter', 'Hamsa', 'Wise, respected and ethical; a guide or teacher'], ['venus', 'Malavya', 'Refined, comfortable and artistic, with a good married or social life'], ['saturn', 'Shasha', 'Disciplined, authoritative and persistent; rises through work and organisation']]
   MP.forEach(([id, name, text]) => { const d = P[id].dignity.label; if (DIGNIFIED.includes(d) && KENDRA.includes(P[id].house)) push({ name: `${name} (Mahapurusha)`, tone: 'good', planets: [id], houses: hs(id), formed: `${nm(id)} is in ${d.toLowerCase()} in a kendra (H${P[id].house}).`, meaning: `${text}. One of the five great-person yogas.` }) })
-  // Yogakaraka
-  GRAHA_ORDER.slice(0, 7).forEach((id) => { const r = ruled(id); if (r.some((x) => [4, 7, 10].includes(x)) && r.some((x) => [5, 9].includes(x))) push({ name: 'Yogakaraka', tone: 'good', planets: [id], houses: [...new Set([...r, P[id].house])], formed: `${nm(id)} rules both a kendra and a trikona (H${r.join(' & H')}) for this Lagna.`, meaning: `${nm(id)} is the single most beneficial planet for you: it gives raja-yoga-quality results in its dasha when it is well placed.` }) })
-  // Raja yoga: kendra lord + trikona lord
+  // Yogakaraka (BPHS 34.13), shared with "Your reading"
+  yogakarakas(chart).forEach((id) => { const r = ruled(id); push({ name: 'Yogakaraka', tone: 'good', planets: [id], houses: [...new Set([...r, P[id].house])], formed: `${nm(id)} rules both an angle and a trine (H${r.join(' & H')}) for this Lagna (BPHS 34.13).`, meaning: `${nm(id)} is specially helpful for this rising sign.` }) })
+  // Raja yoga (BPHS 34.11-12, limited by 34.15)
   const rajaSeen = new Set<string>()
-  ;[4, 7, 10].forEach((k) => [5, 9].forEach((t) => {
-    const a = lordOf(k), b = lordOf(t)
-    if (a === b) return
-    const key = [a, b].sort().join('-')
-    if (rajaSeen.has(key) || !linked(a, b)) return
-    rajaSeen.add(key)
-    push({ name: 'Raja Yoga', tone: 'good', planets: [a, b], houses: [...new Set([k, t, P[a].house, P[b].house])], formed: `${nm(a)} (H${k} lord) and ${nm(b)} (H${t} lord) ${how(a, b)}.`, meaning: 'Kendra (action) and trikona (fortune) lords linked: status, authority and success that are built on merit. Shows up mainly in their dashas.' })
-  }))
+  rajaLinks(chart).filter((l) => !l.spoiler).forEach(({ a, b, how }) => {
+    rajaSeen.add([a, b].sort().join('-'))
+    push({ name: 'Raja Yoga', tone: 'good', planets: [a, b], houses: [...new Set([...ruled(a), ...ruled(b), P[a].house, P[b].house])], formed: `${nm(a)} and ${nm(b)}, lords of an angle and a trine, ${how} (BPHS 34.11-12).`, meaning: 'Status, authority and fame.' })
+  })
   // Dhana yoga
   const dhSeen = new Set<string>(); let dh = 0
   ;([[2, 11], [5, 9], [2, 5], [9, 11], [1, 2], [1, 11]] as [number, number][]).forEach(([x, y]) => {
